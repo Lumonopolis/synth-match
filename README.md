@@ -2,12 +2,14 @@
 
 Turn any single-note audio clip into a **playable, velocity- and keyboard-scaled Yamaha DX7 / Dexed 6-operator FM `.syx` patch** on CPU — zero upload in the browser, Python, or TypeScript.
 
-**Try it:** [Browser Studio](https://lumonopolis.github.io/synth-match/) · [Showcase Video (41.1 s, audio)](docs/assets/synth-match-showcase.mp4) · [Audio Mix](docs/assets/showcase-demo.mp3) · [Benchmarks](BENCHMARKS.md)
+**Try it:** [Browser Studio](https://lumonopolis.github.io/synth-match/) · [Watch Film (41.1 s, audio)](https://lumonopolis.github.io/synth-match/showcase/) · [Benchmarks](BENCHMARKS.md)
 
 <p align="center">
-  <a href="docs/assets/synth-match-showcase.mp4">
-    <img src="docs/assets/synth-match-poster.png" alt="synth-match Studio showcase — click to watch the 41.10 s video with audio showing bass, concert harp, and live E.Piano operator editing" width="100%" />
+  <a href="https://lumonopolis.github.io/synth-match/showcase/">
+    <img src="docs/assets/synth-match-showcase.webp" alt="synth-match Studio — animated preview of bass note to bassline, concert harp arpeggios, and live E.Piano operator editing — click to watch full film with audio" width="100%" />
   </a>
+  <br />
+  <em>Silent preview — <a href="https://lumonopolis.github.io/synth-match/showcase/">click to watch the full 41.1 s film with audio</a> · <a href="https://lumonopolis.github.io/synth-match/">Open Studio</a></em>
 </p>
 
 Watch one bass note become a live bassline, a recorded CC0 concert harp turn into polyphonic arpeggios, and an electric piano chord brighten live as operator 2 moves from 40 to 78.

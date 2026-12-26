@@ -6,6 +6,8 @@ on:
     paths:
       - "web/**"
       - "packages/synth-match-core/**"
+      - "docs/assets/synth-match-showcase.mp4"
+      - "docs/assets/synth-match-poster.png"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -32,6 +34,11 @@ jobs:
       - name: Build Studio for GitHub Pages
         working-directory: web
         run: npm ci && npm run build
+      - name: Bundle showcase player media
+        run: |
+          mkdir -p web/dist/showcase
+          cp docs/assets/synth-match-showcase.mp4 web/dist/showcase/showcase.mp4
+          cp docs/assets/synth-match-poster.png web/dist/showcase/poster.png
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web/dist
