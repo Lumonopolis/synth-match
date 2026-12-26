@@ -1,0 +1,57 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "synth-match"
+version = "0.1.0"
+description = "Audio-to-DX7 FM inverse synthesizer: turn any single-note audio clip into a playable, velocity- and keyboard-scaled Yamaha DX7 / Dexed .syx patch on CPU."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Lumonopolis" }]
+requires-python = ">=3.10"
+keywords = [
+    "audio-dsp",
+    "dx7",
+    "fm-synthesis",
+    "sysex",
+    "syx",
+    "dexed",
+    "synthesizer",
+    "inverse-synthesis",
+    "music-tech",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
+    "Programming Language :: Python :: 3",
+    "Topic :: Multimedia :: Sound/Audio :: Analysis",
+    "Topic :: Multimedia :: Sound/Audio :: MIDI",
+    "Topic :: Multimedia :: Sound/Audio :: Sound Synthesis",
+]
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+synth-match = "synth_match.cli:main"
+
+[project.urls]
+Homepage = "https://lumonopolis.github.io/synth-match/"
+Repository = "https://github.com/Lumonopolis/synth-match"
+Issues = "https://github.com/Lumonopolis/synth-match/issues"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["synth_match*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

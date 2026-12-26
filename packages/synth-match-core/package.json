@@ -1,0 +1,51 @@
+{
+  "name": "synth-match-core",
+  "version": "0.1.0",
+  "description": "Zero-dependency TypeScript Yamaha DX7 6-operator FM synthesizer, .syx encoder/decoder, and CPU inverse-synthesis solver.",
+  "license": "MIT",
+  "author": "Lumonopolis",
+  "homepage": "https://lumonopolis.github.io/synth-match/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Lumonopolis/synth-match.git",
+    "directory": "packages/synth-match-core"
+  },
+  "bugs": {
+    "url": "https://github.com/Lumonopolis/synth-match/issues"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "audio-dsp",
+    "dx7",
+    "fm-synthesis",
+    "sysex",
+    "syx",
+    "dexed",
+    "synthesizer",
+    "webaudio",
+    "webmidi"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test test/core.test.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0"
+  }
+}

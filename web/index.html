@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>synth-match — Audio to Yamaha DX7 .syx</title>
+    <meta name="description" content="Turn any single-note audio clip into an editable, velocity- and keyboard-scaled Yamaha DX7 / Dexed 6-operator FM .syx patch client-side on CPU." />
+    <meta property="og:title" content="synth-match — Audio to Yamaha DX7 .syx" />
+    <meta property="og:description" content="Zero-upload browser studio for audio-to-DX7 FM inverse synthesis with polyphonic WebAudio playback, WebMIDI SysEx beaming, and 163 B / 4,104 B .syx export." />
+    <script type="application/ld+json">
+      {"@context":"https://schema.org","@type":"SoftwareApplication","name":"synth-match","applicationCategory":"MultimediaApplication","operatingSystem":"Web, macOS, Linux, Windows","license":"https://opensource.org/licenses/MIT","description":"Audio-to-Yamaha DX7 6-operator FM inverse synthesizer with velocity/keyboard scaling, Studio Master solver, polyphonic WebAudio stage, and WebMIDI .syx beaming."}
+    </script>
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="preload" href="./archivo.woff2" as="font" type="font/woff2" crossorigin />
+  </head>
+  <body>
+    <main class="chassis" id="drop-zone">
+      <header class="nameplate">
+        <h1 class="wordmark">SYNTH-MATCH</h1>
+        <div class="stripe"><i></i><i></i><i></i></div>
+        <div class="descriptor">AUDIO → 6-OPERATOR FM PATCH</div>
+      </header>
+      <section class="display" aria-label="Voice display">
+        <div class="bezel led-case"><div class="led-window"><svg id="led" viewBox="0 0 60 44" role="img"></svg></div></div>
+        <div class="bezel lcd-case">
+          <div class="lcd-glass"><canvas id="lcd" aria-hidden="true"></canvas></div>
+          <div id="lcd-text" role="status" aria-atomic="true" aria-live="polite"></div>
+        </div>
+      </section>
+      <div class="source">
+        <input type="file" id="file-input" accept="audio/*" hidden />
+        <div class="group" id="inputs"></div>
+        <div class="group" id="preset-strip" role="group" aria-label="Source notes"></div>
+      </div>
+      <div class="controls">
+        <div class="group" id="solve"></div>
+        <div class="group" id="exports"></div>
+      </div>
+      <section class="scope" aria-label="Compare source and patch">
+        <div class="keys"></div>
+        <div class="bezel scope-bezel">
+          <div class="lcd-glass"><canvas id="canvas-target" aria-label="Source spectrum and waveform"></canvas></div>
+          <div class="lcd-glass"><canvas id="canvas-match" aria-label="Patch spectrum and waveform"></canvas></div>
+        </div>
+      </section>
+      <section class="ops" aria-label="Voice editor">
+        <div class="chart" id="alg-graph" role="group" aria-label="Select an operator"></div>
+        <dialog id="alg-sheet" aria-label="Select routing algorithm"></dialog>
+        <div class="params">
+          <div class="pgrid"></div>
+          <div class="pm"></div>
+          <div class="fader cell">
+            <div class="legend">DATA</div>
+            <div class="track" role="slider" id="fader" tabindex="0" aria-label="Data entry">
+              <div class="ticks"></div><div class="slot"></div><div class="cap"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="kbd" aria-label="Playable polyphonic keyboard">
+        <div class="kleft">
+          <div class="cell wheelcell">
+            <div class="legend">VEL</div>
+            <div class="wheel" id="play-vel" tabindex="0" role="slider" aria-label="Keyboard velocity"><i></i></div>
+          </div>
+        </div>
+        <div class="bed"><div class="felt"></div><div class="piano" id="piano"></div></div>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

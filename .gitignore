@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+node_modules/
+dist/
+dist-py/
+*.tgz
+*.egg-info/
+python/build/
+python/dist/
+.DS_Store
+uv.lock
+!bench/real_cc0/*.wav
+!docs/assets/ab-demo.mp3
+!docs/assets/showcase-demo.mp3
+!web/public/presets/*.wav

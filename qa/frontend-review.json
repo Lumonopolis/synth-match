@@ -1,0 +1,1253 @@
+{
+  "schema_version": 1,
+  "runner": "playwright",
+  "url": "http://127.0.0.1:4179/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 900,
+      "device_scale_factor": 1,
+      "errors": [],
+      "layout": {
+        "overflow": 0,
+        "scrollX": 0,
+        "targets": [
+          {
+            "name": "btn-upload",
+            "faceWidth": 50.390625,
+            "hitWidth": 50.390625,
+            "height": 44
+          },
+          {
+            "name": "btn-mic",
+            "faceWidth": 50.40625,
+            "hitWidth": 50.40625,
+            "height": 44
+          },
+          {
+            "name": "preset-epiano",
+            "faceWidth": 75.71875,
+            "hitWidth": 75.71875,
+            "height": 44
+          },
+          {
+            "name": "preset-bass",
+            "faceWidth": 90.859375,
+            "hitWidth": 90.859375,
+            "height": 44
+          },
+          {
+            "name": "preset-harp",
+            "faceWidth": 75.71875,
+            "hitWidth": 75.71875,
+            "height": 44
+          },
+          {
+            "name": "preset-bell",
+            "faceWidth": 75.71875,
+            "hitWidth": 75.71875,
+            "height": 44
+          },
+          {
+            "name": "preset-pluck",
+            "faceWidth": 75.71875,
+            "hitWidth": 75.71875,
+            "height": 44
+          },
+          {
+            "name": "preset-brass",
+            "faceWidth": 75.71875,
+            "hitWidth": 75.71875,
+            "height": 44
+          },
+          {
+            "name": "btn-match",
+            "faceWidth": 107.1875,
+            "hitWidth": 107.1875,
+            "height": 44
+          },
+          {
+            "name": "btn-master",
+            "faceWidth": 76.5625,
+            "hitWidth": 76.5625,
+            "height": 44
+          },
+          {
+            "name": "btn-syx",
+            "faceWidth": 66.09375,
+            "hitWidth": 66.09375,
+            "height": 44
+          },
+          {
+            "name": "btn-bank",
+            "faceWidth": 66.109375,
+            "hitWidth": 66.109375,
+            "height": 44
+          },
+          {
+            "name": "btn-midi",
+            "faceWidth": 66.109375,
+            "hitWidth": 66.109375,
+            "height": 44
+          },
+          {
+            "name": "btn-play-target",
+            "faceWidth": 56,
+            "hitWidth": 56,
+            "height": 44
+          },
+          {
+            "name": "btn-play-match",
+            "faceWidth": 56,
+            "hitWidth": 56,
+            "height": 44
+          },
+          {
+            "name": "op-1",
+            "faceWidth": 62,
+            "hitWidth": 62,
+            "height": 62
+          },
+          {
+            "name": "op-2",
+            "faceWidth": 62,
+            "hitWidth": 62,
+            "height": 62
+          },
+          {
+            "name": "op-3",
+            "faceWidth": 62,
+            "hitWidth": 62,
+            "height": 62
+          },
+          {
+            "name": "op-4",
+            "faceWidth": 62,
+            "hitWidth": 62,
+            "height": 62
+          },
+          {
+            "name": "op-5",
+            "faceWidth": 62,
+            "hitWidth": 62,
+            "height": 62
+          },
+          {
+            "name": "op-6",
+            "faceWidth": 62,
+            "hitWidth": 62,
+            "height": 62
+          },
+          {
+            "name": "param-coarse",
+            "faceWidth": 79,
+            "hitWidth": 79,
+            "height": 44
+          },
+          {
+            "name": "param-fine",
+            "faceWidth": 79,
+            "hitWidth": 79,
+            "height": 44
+          },
+          {
+            "name": "param-ol",
+            "faceWidth": 80,
+            "hitWidth": 80,
+            "height": 44
+          },
+          {
+            "name": "param-kvs",
+            "faceWidth": 80,
+            "hitWidth": 80,
+            "height": 44
+          },
+          {
+            "name": "param-kls",
+            "faceWidth": 80,
+            "hitWidth": 80,
+            "height": 44
+          },
+          {
+            "name": "param-r1",
+            "faceWidth": 80,
+            "hitWidth": 80,
+            "height": 44
+          },
+          {
+            "name": "param-r2",
+            "faceWidth": 80,
+            "hitWidth": 80,
+            "height": 44
+          },
+          {
+            "name": "param-l3",
+            "faceWidth": 80,
+            "hitWidth": 80,
+            "height": 44
+          },
+          {
+            "name": "param-alg",
+            "faceWidth": 79,
+            "hitWidth": 79,
+            "height": 44
+          },
+          {
+            "name": "param-fb",
+            "faceWidth": 79,
+            "hitWidth": 79,
+            "height": 44
+          },
+          {
+            "name": "step-up",
+            "faceWidth": 44,
+            "hitWidth": 44,
+            "height": 44
+          },
+          {
+            "name": "step-down",
+            "faceWidth": 44,
+            "hitWidth": 44,
+            "height": 44
+          },
+          {
+            "name": "fader",
+            "faceWidth": 56,
+            "hitWidth": 56,
+            "height": 128
+          },
+          {
+            "name": "play-vel",
+            "faceWidth": 44,
+            "hitWidth": 44,
+            "height": 150
+          },
+          {
+            "name": "btn-play-phrase",
+            "faceWidth": 62,
+            "hitWidth": 62,
+            "height": 44
+          },
+          {
+            "name": "midi-36",
+            "faceWidth": 47.359375,
+            "hitWidth": 47.359375,
+            "height": 150
+          },
+          {
+            "name": "midi-37",
+            "faceWidth": 30,
+            "hitWidth": 30,
+            "height": 90
+          },
+          {
+            "name": "midi-38",
+            "faceWidth": 47.375,
+            "hitWidth": 47.375,
+            "height": 150
+          },
+          {
+            "name": "midi-39",
+            "faceWidth": 30,
+            "hitWidth": 30,
+            "height": 90
+          },
+          {
+            "name": "midi-40",
+            "faceWidth": 47.359375,
+            "hitWidth": 47.359375,
+            "height": 150
+          },
+          {
+            "name": "midi-41",
+            "faceWidth": 47.375,
+            "hitWidth": 47.375,
+            "height": 150
+          },
+          {
+            "name": "midi-42",
+            "faceWidth": 30,
+            "hitWidth": 30,
+            "height": 90
+          },
+          {
+            "name": "midi-43",
+            "faceWidth": 47.359375,
+            "hitWidth": 47.359375,
+            "height": 150
+          },
+          {
+            "name": "midi-44",
+            "faceWidth": 30,
+            "hitWidth": 30,
+            "height": 90
+          },
+          {
+            "name": "midi-45",
+            "faceWidth": 47.375,
+            "hitWidth": 47.375,
+            "height": 150
+          },
+          {
+            "name": "midi-46",
+            "faceWidth": 30,
+            "hitWidth": 30,
+            "height": 90
+          },
+          {
+            "name": "midi-47",
+            "faceWidth": 47.359375,
+            "hitWidth": 47.359375,
+            "height": 150
+          },
+          {
+            "name": "midi-48",
+            "faceWidth": 47.375,
+            "hitWidth": 47.375,
+            "height": 150
+          },
+          {
+            "name": "midi-49",
+            "faceWidth": 30,
+            "hitWidth": 30,
+            "height": 90
+          },
+          {
+            "name": "midi-50",
+            "faceWidth": 47.359375,
+            "hitWidth": 47.359375,
+            "height": 150
+          },
+          {
+            "name": "midi-51",
+            "faceWidth": 30,
+            "hitWidth": 30,
+            "height": 90
+          },
+          {
+            "name": "midi-52",
+            "faceWidth": 47.375,
+            "hitWidth": 47.375,
+            "height": 150
+          },
+          {
+            "name": "midi-53",
+            "faceWidth": 47.359375,
+            "hitWidth": 47.359375,
+            "height": 150
+          },
+          {
+            "name": "midi-54",
+            "faceWidth": 30,
+            "hitWidth": 30,
+            "height": 90
+          },
+          {
+            "name": "midi-55",
+            "faceWidth": 47.375,
+            "hitWidth": 47.375,
+            "height": 150
+          },
+          {
+            "name": "midi-56",
+            "faceWidth": 30,
+            "hitWidth": 30,
+            "height": 90
+          },
+          {
+            "name": "midi-57",
+            "faceWidth": 47.359375,
+            "hitWidth": 47.359375,
+            "height": 150
+          },
+          {
+            "name": "midi-58",
+            "faceWidth": 30,
+            "hitWidth": 30,
+            "height": 90
+          },
+          {
+            "name": "midi-59",
+            "faceWidth": 47.359375,
+            "hitWidth": 47.359375,
+            "height": 150
+          },
+          {
+            "name": "midi-60",
+            "faceWidth": 47.359375,
+            "hitWidth": 47.359375,
+            "height": 150
+          },
+          {
+            "name": "midi-61",
+            "faceWidth": 30,
+            "hitWidth": 30,
+            "height": 90
+          },
+          {
+            "name": "midi-62",
+            "faceWidth": 47.359375,
+            "hitWidth": 47.359375,
+            "height": 150
+          },
+          {
+            "name": "midi-63",
+            "faceWidth": 30,
+            "hitWidth": 30,
+            "height": 90
+          },
+          {
+            "name": "midi-64",
+            "faceWidth": 47.359375,
+            "hitWidth": 47.359375,
+            "height": 150
+          },
+          {
+            "name": "midi-65",
+            "faceWidth": 47.359375,
+            "hitWidth": 47.359375,
+            "height": 150
+          },
+          {
+            "name": "midi-66",
+            "faceWidth": 30,
+            "hitWidth": 30,
+            "height": 90
+          },
+          {
+            "name": "midi-67",
+            "faceWidth": 47.359375,
+            "hitWidth": 47.359375,
+            "height": 150
+          },
+          {
+            "name": "midi-68",
+            "faceWidth": 30,
+            "hitWidth": 30,
+            "height": 90
+          },
+          {
+            "name": "midi-69",
+            "faceWidth": 47.359375,
+            "hitWidth": 47.359375,
+            "height": 150
+          },
+          {
+            "name": "midi-70",
+            "faceWidth": 30,
+            "hitWidth": 30,
+            "height": 90
+          },
+          {
+            "name": "midi-71",
+            "faceWidth": 47.359375,
+            "hitWidth": 47.359375,
+            "height": 150
+          },
+          {
+            "name": "midi-72",
+            "faceWidth": 47.359375,
+            "hitWidth": 47.359375,
+            "height": 150
+          }
+        ],
+        "misses": [],
+        "hit_probe": "Center of each control",
+        "min_hit_width": 30,
+        "min_hit_height": 44,
+        "lit_scope_pixels": [
+          21816,
+          21060
+        ],
+        "algorithm_choices": 32,
+        "operator_hit_tests": 192
+      },
+      "idle": {
+        "algorithm": 5,
+        "feedback": 7,
+        "score": 93.87577983261679,
+        "f0Hz": 261.7071905957182,
+        "solveMs": 1210.7999999523163
+      },
+      "vced_bytes": 163,
+      "vmem_bytes": 4104,
+      "harp_cc0_match": {
+        "algorithm": 22,
+        "feedback": 6,
+        "score": 71.96459499502504,
+        "f0Hz": 437.1868642703931,
+        "solveMs": 1137.2999999523163,
+        "max_sample_error": 2.8528277851158634e-08
+      },
+      "bass_match": {
+        "algorithm": 1,
+        "feedback": 6,
+        "score": 60.87551429108584,
+        "f0Hz": 109.81714210718478,
+        "solveMs": 679.5
+      },
+      "bass_master": {
+        "algorithm": 1,
+        "feedback": 6,
+        "score": 64.05582501146078,
+        "f0Hz": 109.81714210718478,
+        "solveMs": 1830.3999998569489
+      },
+      "screenshots": [
+        "qa/studio-desktop.png"
+      ]
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "device_scale_factor": 3,
+      "errors": [],
+      "layout": {
+        "overflow": 0,
+        "scrollX": 0,
+        "targets": [
+          {
+            "name": "btn-upload",
+            "faceWidth": 48,
+            "hitWidth": 48,
+            "height": 44
+          },
+          {
+            "name": "btn-mic",
+            "faceWidth": 48,
+            "hitWidth": 48,
+            "height": 44
+          },
+          {
+            "name": "preset-epiano",
+            "faceWidth": 51.296875,
+            "hitWidth": 51.296875,
+            "height": 44
+          },
+          {
+            "name": "preset-bass",
+            "faceWidth": 61.546875,
+            "hitWidth": 61.546875,
+            "height": 44
+          },
+          {
+            "name": "preset-harp",
+            "faceWidth": 51.28125,
+            "hitWidth": 51.28125,
+            "height": 44
+          },
+          {
+            "name": "preset-bell",
+            "faceWidth": 51.296875,
+            "hitWidth": 51.296875,
+            "height": 44
+          },
+          {
+            "name": "preset-pluck",
+            "faceWidth": 51.28125,
+            "hitWidth": 51.28125,
+            "height": 44
+          },
+          {
+            "name": "preset-brass",
+            "faceWidth": 51.296875,
+            "hitWidth": 51.296875,
+            "height": 44
+          },
+          {
+            "name": "btn-match",
+            "faceWidth": 135.328125,
+            "hitWidth": 135.328125,
+            "height": 44
+          },
+          {
+            "name": "btn-master",
+            "faceWidth": 96.671875,
+            "hitWidth": 96.671875,
+            "height": 44
+          },
+          {
+            "name": "btn-syx",
+            "faceWidth": 114,
+            "hitWidth": 114,
+            "height": 44
+          },
+          {
+            "name": "btn-bank",
+            "faceWidth": 114,
+            "hitWidth": 114,
+            "height": 44
+          },
+          {
+            "name": "btn-midi",
+            "faceWidth": 114,
+            "hitWidth": 114,
+            "height": 44
+          },
+          {
+            "name": "btn-play-target",
+            "faceWidth": 44,
+            "hitWidth": 44,
+            "height": 44
+          },
+          {
+            "name": "btn-play-match",
+            "faceWidth": 44,
+            "hitWidth": 44,
+            "height": 44
+          },
+          {
+            "name": "op-1",
+            "faceWidth": 50,
+            "hitWidth": 50,
+            "height": 50
+          },
+          {
+            "name": "op-2",
+            "faceWidth": 50,
+            "hitWidth": 50,
+            "height": 50
+          },
+          {
+            "name": "op-3",
+            "faceWidth": 50,
+            "hitWidth": 50,
+            "height": 50
+          },
+          {
+            "name": "op-4",
+            "faceWidth": 50,
+            "hitWidth": 50,
+            "height": 50
+          },
+          {
+            "name": "op-5",
+            "faceWidth": 50,
+            "hitWidth": 50,
+            "height": 50
+          },
+          {
+            "name": "op-6",
+            "faceWidth": 50,
+            "hitWidth": 50,
+            "height": 50
+          },
+          {
+            "name": "param-coarse",
+            "faceWidth": 63.390625,
+            "hitWidth": 63.390625,
+            "height": 44
+          },
+          {
+            "name": "param-fine",
+            "faceWidth": 63.40625,
+            "hitWidth": 63.40625,
+            "height": 44
+          },
+          {
+            "name": "param-ol",
+            "faceWidth": 64.390625,
+            "hitWidth": 64.390625,
+            "height": 44
+          },
+          {
+            "name": "param-kvs",
+            "faceWidth": 64.40625,
+            "hitWidth": 64.40625,
+            "height": 44
+          },
+          {
+            "name": "param-kls",
+            "faceWidth": 64.40625,
+            "hitWidth": 64.40625,
+            "height": 44
+          },
+          {
+            "name": "param-r1",
+            "faceWidth": 64.390625,
+            "hitWidth": 64.390625,
+            "height": 44
+          },
+          {
+            "name": "param-r2",
+            "faceWidth": 64.40625,
+            "hitWidth": 64.40625,
+            "height": 44
+          },
+          {
+            "name": "param-l3",
+            "faceWidth": 64.390625,
+            "hitWidth": 64.390625,
+            "height": 44
+          },
+          {
+            "name": "param-alg",
+            "faceWidth": 63.40625,
+            "hitWidth": 63.40625,
+            "height": 44
+          },
+          {
+            "name": "param-fb",
+            "faceWidth": 63.40625,
+            "hitWidth": 63.40625,
+            "height": 44
+          },
+          {
+            "name": "step-up",
+            "faceWidth": 44,
+            "hitWidth": 44,
+            "height": 44
+          },
+          {
+            "name": "step-down",
+            "faceWidth": 44,
+            "hitWidth": 44,
+            "height": 44
+          },
+          {
+            "name": "fader",
+            "faceWidth": 246,
+            "hitWidth": 246,
+            "height": 44
+          },
+          {
+            "name": "play-vel",
+            "faceWidth": 180,
+            "hitWidth": 180,
+            "height": 44
+          },
+          {
+            "name": "oct-down",
+            "faceWidth": 48,
+            "hitWidth": 48,
+            "height": 44
+          },
+          {
+            "name": "oct-up",
+            "faceWidth": 48,
+            "hitWidth": 48,
+            "height": 44
+          },
+          {
+            "name": "btn-play-phrase",
+            "faceWidth": 58,
+            "hitWidth": 58,
+            "height": 44
+          },
+          {
+            "name": "midi-48",
+            "faceWidth": 47.703125,
+            "hitWidth": 47.703125,
+            "height": 150
+          },
+          {
+            "name": "midi-49",
+            "faceWidth": 34,
+            "hitWidth": 40,
+            "height": 90
+          },
+          {
+            "name": "midi-50",
+            "faceWidth": 47.71875,
+            "hitWidth": 47.71875,
+            "height": 150
+          },
+          {
+            "name": "midi-51",
+            "faceWidth": 34,
+            "hitWidth": 40,
+            "height": 90
+          },
+          {
+            "name": "midi-52",
+            "faceWidth": 47.703125,
+            "hitWidth": 47.703125,
+            "height": 150
+          },
+          {
+            "name": "midi-53",
+            "faceWidth": 47.71875,
+            "hitWidth": 47.71875,
+            "height": 150
+          },
+          {
+            "name": "midi-54",
+            "faceWidth": 34,
+            "hitWidth": 40,
+            "height": 90
+          },
+          {
+            "name": "midi-55",
+            "faceWidth": 47.71875,
+            "hitWidth": 47.71875,
+            "height": 150
+          },
+          {
+            "name": "midi-56",
+            "faceWidth": 34,
+            "hitWidth": 40,
+            "height": 90
+          },
+          {
+            "name": "midi-57",
+            "faceWidth": 47.71875,
+            "hitWidth": 47.71875,
+            "height": 150
+          },
+          {
+            "name": "midi-58",
+            "faceWidth": 34,
+            "hitWidth": 40,
+            "height": 90
+          },
+          {
+            "name": "midi-59",
+            "faceWidth": 47.71875,
+            "hitWidth": 47.71875,
+            "height": 150
+          }
+        ],
+        "misses": [],
+        "hit_probe": "40×40 CSS px, nine points per control",
+        "min_hit_width": 40,
+        "min_hit_height": 44,
+        "lit_scope_pixels": [
+          34231,
+          32831
+        ],
+        "algorithm_choices": 32,
+        "operator_hit_tests": 192
+      },
+      "idle": {
+        "algorithm": 5,
+        "feedback": 7,
+        "score": 93.87577983261679,
+        "f0Hz": 261.7071905957182,
+        "solveMs": 1032.2000000476837
+      },
+      "vced_bytes": 163,
+      "vmem_bytes": 4104,
+      "harp_cc0_match": {
+        "algorithm": 22,
+        "feedback": 6,
+        "score": 71.96459499502504,
+        "f0Hz": 437.1868642703931,
+        "solveMs": 682.8999998569489,
+        "max_sample_error": 2.8528277851158634e-08
+      },
+      "bass_match": {
+        "algorithm": 1,
+        "feedback": 6,
+        "score": 60.87551429108584,
+        "f0Hz": 109.81714210718478,
+        "solveMs": 492.30000019073486
+      },
+      "bass_master": {
+        "algorithm": 1,
+        "feedback": 6,
+        "score": 64.05582501146078,
+        "f0Hz": 109.81714210718478,
+        "solveMs": 1356.1000001430511
+      },
+      "screenshots": [
+        "qa/studio-mobile.png"
+      ]
+    }
+  },
+  "flows": [
+    {
+      "name": "Studio desktop",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      },
+      "status": "pass",
+      "steps": [
+        {
+          "action": "Open Studio",
+          "status": "pass",
+          "assertions": [
+            "E.Piano solved",
+            "Both scope panes lit",
+            "Six presets share one row",
+            "Keyboard fits first screen",
+            "All visible controls pass hit tests",
+            "Zero horizontal overflow"
+          ]
+        },
+        {
+          "action": "Drag an audio file over Studio",
+          "status": "pass",
+          "assertions": [
+            "LCD prompts for the drop"
+          ]
+        },
+        {
+          "action": "Choose Harp",
+          "status": "pass",
+          "assertions": [
+            "CC0 WAV solved at A4"
+          ]
+        },
+        {
+          "action": "Audition target",
+          "status": "pass",
+          "assertions": [
+            "Playback starts and ends"
+          ]
+        },
+        {
+          "action": "Audition match",
+          "status": "pass",
+          "assertions": [
+            "Playback starts and ends"
+          ]
+        },
+        {
+          "action": "Compare actual DX7 audition and download with Python",
+          "status": "pass",
+          "assertions": [
+            "Samples within 1e-6",
+            "Identical voice bytes"
+          ]
+        },
+        {
+          "action": "Choose Moog Bass",
+          "status": "pass",
+          "assertions": [
+            "Feedback ≥5",
+            "Warm solve under 5 s"
+          ]
+        },
+        {
+          "action": "Press Master",
+          "status": "pass",
+          "assertions": [
+            "Solving state entered",
+            "Master patch displayed"
+          ]
+        },
+        {
+          "action": "Press Match",
+          "status": "pass",
+          "assertions": [
+            "Standard solve replaces Master"
+          ]
+        },
+        {
+          "action": "Start and stop Phrase",
+          "status": "pass",
+          "assertions": [
+            "Playback toggled twice"
+          ]
+        },
+        {
+          "action": "Switch from bass to E.Piano during Master",
+          "status": "pass",
+          "assertions": [
+            "Latest preset wins",
+            "Initial algorithm and pitch restored"
+          ]
+        },
+        {
+          "action": "Select OP2 and OUT LVL, drag the cap, then press +1 and −1",
+          "status": "pass",
+          "assertions": [
+            "Output level changed from 42 to 78",
+            "Both steps correct",
+            "LCD shows OP2"
+          ]
+        },
+        {
+          "action": "Focus fader and use arrow and page keys",
+          "status": "pass",
+          "assertions": [
+            "Steps of one and ten restore original level"
+          ]
+        },
+        {
+          "action": "Edit VEL and KLS, then download .SYX and BANK 32",
+          "status": "pass",
+          "assertions": [
+            "163-byte VCED and 4104-byte VMEM round-trip exactly",
+            "OP2 edits persisted in both downloads"
+          ]
+        },
+        {
+          "action": "Drag VEL wheel",
+          "status": "pass",
+          "assertions": [
+            "Velocity decreases"
+          ]
+        },
+        {
+          "action": "Play C3, E3, G3 together, then C♯3",
+          "status": "pass",
+          "assertions": [
+            "Three white keys active then released",
+            "Black key active"
+          ]
+        },
+        {
+          "action": "Connect simulated WebMIDI and send G3 on/off",
+          "status": "pass",
+          "assertions": [
+            "MIDI SysEx equals downloaded VCED",
+            "G3 toggles"
+          ]
+        },
+        {
+          "action": "Wheel up and down over fader",
+          "status": "pass",
+          "assertions": [
+            "Exactly one increment per event"
+          ]
+        },
+        {
+          "action": "Press track center, then hold +1",
+          "status": "pass",
+          "assertions": [
+            "Cap jumps to midpoint",
+            "Steps repeat until released"
+          ]
+        },
+        {
+          "action": "Open the algorithm sheet and dismiss with Escape and an outside press",
+          "status": "pass",
+          "assertions": [
+            "Transparent backdrop",
+            "Panel aligned with chart and clears LCD",
+            "Selection unchanged"
+          ]
+        },
+        {
+          "action": "Choose ALG 01 from the sheet and advance through ALG 32",
+          "status": "pass",
+          "assertions": [
+            "All 32 choices are reachable",
+            "All 192 operator targets pass hit tests",
+            "Zero horizontal overflow"
+          ]
+        },
+        {
+          "action": "Load invalid WAV then retry with concert harp",
+          "status": "pass",
+          "assertions": [
+            "Error on LCD",
+            "Previous patch retained",
+            "A4 restored"
+          ]
+        }
+      ],
+      "route": "/",
+      "input": "mouse and keyboard"
+    },
+    {
+      "name": "Studio mobile",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "status": "pass",
+      "steps": [
+        {
+          "action": "Open Studio",
+          "status": "pass",
+          "assertions": [
+            "E.Piano solved",
+            "Both scope panes lit",
+            "Six presets share one row",
+            "Keyboard fits first screen",
+            "All visible controls pass hit tests",
+            "Zero horizontal overflow"
+          ]
+        },
+        {
+          "action": "Choose Harp",
+          "status": "pass",
+          "assertions": [
+            "CC0 WAV solved at A4"
+          ]
+        },
+        {
+          "action": "Audition target",
+          "status": "pass",
+          "assertions": [
+            "Playback starts and ends"
+          ]
+        },
+        {
+          "action": "Audition match",
+          "status": "pass",
+          "assertions": [
+            "Playback starts and ends"
+          ]
+        },
+        {
+          "action": "Compare actual DX7 audition and download with Python",
+          "status": "pass",
+          "assertions": [
+            "Samples within 1e-6",
+            "Identical voice bytes"
+          ]
+        },
+        {
+          "action": "Choose Moog Bass",
+          "status": "pass",
+          "assertions": [
+            "Feedback ≥5",
+            "Warm solve under 5 s"
+          ]
+        },
+        {
+          "action": "Press Master",
+          "status": "pass",
+          "assertions": [
+            "Solving state entered",
+            "Master patch displayed"
+          ]
+        },
+        {
+          "action": "Press Match",
+          "status": "pass",
+          "assertions": [
+            "Standard solve replaces Master"
+          ]
+        },
+        {
+          "action": "Start and stop Phrase",
+          "status": "pass",
+          "assertions": [
+            "Playback toggled twice"
+          ]
+        },
+        {
+          "action": "Switch from bass to E.Piano during Master",
+          "status": "pass",
+          "assertions": [
+            "Latest preset wins",
+            "Initial algorithm and pitch restored"
+          ]
+        },
+        {
+          "action": "Select OP2 and OUT LVL, drag the cap, then press +1 and −1",
+          "status": "pass",
+          "assertions": [
+            "Output level changed from 42 to 71",
+            "Both steps correct",
+            "LCD shows OP2"
+          ]
+        },
+        {
+          "action": "Edit VEL and KLS, then download .SYX and BANK 32",
+          "status": "pass",
+          "assertions": [
+            "163-byte VCED and 4104-byte VMEM round-trip exactly",
+            "OP2 edits persisted in both downloads"
+          ]
+        },
+        {
+          "action": "Drag VEL wheel",
+          "status": "pass",
+          "assertions": [
+            "Velocity decreases"
+          ]
+        },
+        {
+          "action": "Use OCT − and OCT +",
+          "status": "pass",
+          "assertions": [
+            "C2, C3 and C4 ranges reachable",
+            "Each key has a 40×40 hit area"
+          ]
+        },
+        {
+          "action": "Play C3, E3, G3 together, then C♯3",
+          "status": "pass",
+          "assertions": [
+            "Three white keys active then released",
+            "Black key active"
+          ]
+        },
+        {
+          "action": "Connect simulated WebMIDI and send G3 on/off",
+          "status": "pass",
+          "assertions": [
+            "MIDI SysEx equals downloaded VCED",
+            "G3 toggles"
+          ]
+        },
+        {
+          "action": "Press track center, then hold +1",
+          "status": "pass",
+          "assertions": [
+            "Cap jumps to midpoint",
+            "Steps repeat until released"
+          ]
+        },
+        {
+          "action": "Open the algorithm sheet and dismiss with Escape and an outside press",
+          "status": "pass",
+          "assertions": [
+            "Transparent backdrop",
+            "Panel aligned with chart and clears LCD",
+            "Selection unchanged"
+          ]
+        },
+        {
+          "action": "Tap +1 at a fixed screen position across all 32 algorithms",
+          "status": "pass",
+          "assertions": [
+            "Data entry stays under the finger"
+          ]
+        },
+        {
+          "action": "Choose ALG 01 from the sheet and advance through ALG 32",
+          "status": "pass",
+          "assertions": [
+            "All 32 choices are reachable",
+            "All 192 operator targets pass hit tests",
+            "Zero horizontal overflow"
+          ]
+        },
+        {
+          "action": "Load invalid WAV then retry with concert harp",
+          "status": "pass",
+          "assertions": [
+            "Error on LCD",
+            "Previous patch retained",
+            "A4 restored"
+          ]
+        },
+        {
+          "action": "Record harp through simulated mic and retry with permission denied",
+          "status": "pass",
+          "assertions": [
+            "MediaRecorder decoded A4",
+            "Microphone re-enabled after denial"
+          ]
+        }
+      ],
+      "route": "/",
+      "input": "touch"
+    }
+  ],
+  "visual_review": {
+    "desktop": "Both scope panes show the same frequency range. Raising OP2 adds upper partials in the DX7 pane while the source stays fixed. The previous routing is dim but visible during Master, with two lit dashes above.",
+    "mobile": "All six preset faces and the complete keyboard fit on the first screen. In the edit view, the pinned LCD clears the octave legends and shows OP2 while the level changes. All six ALG 32 operators fit in one row.",
+    "defects_fixed": [
+      "Extended the black key hit area beyond the 34 px face to 40 px.",
+      "Kept operator numbers on the chassis colour above the level fills.",
+      "Anchored the data entry controls while moving between routing diagrams of different heights."
+    ],
+    "additional_checks": [
+      "WebKit at 390×844 with a fixed touch position advanced through all 32 algorithms.",
+      "Compared 48 browser audio buffers across six presets and both solve modes against the previous Studio. Source, patch, phrase and C3 were sample-identical.",
+      "WebKit dismissed the algorithm panel with Escape and an outside press on both viewports."
+    ],
+    "limitations": [
+      "Phone checks use emulation. Physical iPhone, microphone, MIDI hardware and listening on speakers were unavailable. The flow uses a WebAudio recording stream and a simulated MIDI port."
+    ],
+    "algorithm_sheet": "The cream frame tracks the chart width. Eight columns on desktop and four on phone show all 32 diagrams. The active route is green, and the LCD remains bright."
+  }
+}
