@@ -1,13 +1,15 @@
 # synth-match
 
-Open-source (MIT) audio-to-Yamaha DX7 6-operator FM inverse synthesizer running 100% client-side in the browser (`https://lumonopolis.github.io/synth-match/`) and via Python / TypeScript libraries.
+Open-source (MIT) tool that turns a short, isolated note into a playable, velocity- and keyboard-scaled six-operator FM patch for Yamaha DX7 or Dexed on CPU. Your files stay on your device — runs locally in the browser (`https://lumonopolis.github.io/synth-match/`), Python, and TypeScript.
 
 - Repository: https://github.com/Lumonopolis/synth-match
 - Browser Studio: https://lumonopolis.github.io/synth-match/
+- Benchmarks: https://github.com/Lumonopolis/synth-match/blob/main/BENCHMARKS.md
 
 ## Capabilities
-- Converts any single-note audio clip (WAV, MP3, mic capture) into an editable, velocity- and keyboard-scaled 6-operator Yamaha DX7 / Dexed `.syx` patch (163-byte VCED single voice or 4,104-byte 32-voice VMEM cartridge) on CPU.
-- Two-gear solver: Instant live preview (`standard`, ~285 evals, `492–736 ms` Python) plus Studio Master deep polish (`--master`, ~740 evals, `1.38–2.03 s` Python, full-resolution 16 kHz dual-STFT + Pitch-EG transient fitting).
-- Expressive multi-velocity and multi-octave DX7 cloning (`fit_expressive_patch` / `--layer`): fits authentic DX7 Keyboard Level Scaling (KLS 4 curves), Keyboard Rate Scaling (KRS 0..7), and per-operator velocity sensitivity (`key_vel_sens` 0..7).
-- Spec-faithful 32-algorithm DX7 FM engine with bit-exact VCED/VMEM SysEx encoding and `<1e-6` waveform parity between Python (`synth-match`) and TypeScript (`synth-match-core`).
-- Zero-upload WebAudio + WebMIDI browser studio with 3-octave desktop / octave-switching mobile keyboard, spectrogram playheads, live polyphonic voice pool, musical phrase auditioning, live WebMIDI `.syx` hardware beaming (DX7 / Volca FM / Opsix / Dexed), source and patch spectra on a shared 80 dB range fitted to the source, a 32-algorithm routing chart, and a shared DATA fader for operator and voice edits.
+- Converts a single-note audio clip (WAV, MP3, or mic capture) into an editable 6-operator Yamaha DX7 / Dexed `.syx` patch (163-byte VCED single voice or 4,104-byte 32-voice VMEM cartridge) on CPU.
+- Fast live preview (`standard`, ~0.5-0.7 s Python) plus a deeper `--master` fit (~1.4-2.0 s Python) for sharper transients and upper harmonics.
+- Calibrates DX7 keyboard level scaling, keyboard rate scaling, and velocity sensitivity from a single note or across multi-velocity and multi-octave takes (`--layer`).
+- Supports all 32 DX7 algorithms with byte-exact VCED/VMEM SysEx export and `< 1e-6` sample-level waveform parity between Python (`synth-match`) and TypeScript (`synth-match-core`).
+- Browser Studio includes polyphonic WebAudio playback, phrase auditioning, live operator editing via a DATA fader, and Web MIDI SysEx send to all connected outputs when SysEx permission is granted (verified in tests via a simulated MIDI port).
+- License: MIT for code; SIL OFL 1.1 for Archivo font; CC0-1.0 for VCSL demo recordings.

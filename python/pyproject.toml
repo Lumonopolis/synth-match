@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "synth-match"
 version = "0.1.0"
-description = "Audio-to-DX7 FM inverse synthesizer: turn any single-note audio clip into a playable, velocity- and keyboard-scaled Yamaha DX7 / Dexed .syx patch on CPU."
+description = "Turn any single-note audio clip into a playable, velocity- and keyboard-scaled Yamaha DX7 / Dexed .syx patch on CPU."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

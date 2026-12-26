@@ -1,7 +1,7 @@
 {
   "name": "synth-match-core",
   "version": "0.1.0",
-  "description": "Zero-dependency TypeScript Yamaha DX7 6-operator FM synthesizer, .syx encoder/decoder, and CPU inverse-synthesis solver.",
+  "description": "Zero-dependency TypeScript Yamaha DX7 6-operator FM synth, .syx encoder/decoder, and CPU audio-to-patch solver.",
   "license": "MIT",
   "author": "Lumonopolis",
   "homepage": "https://lumonopolis.github.io/synth-match/",
