@@ -5,6 +5,8 @@ Open-source (MIT) tool that turns a short, isolated note into a playable, veloci
 - Repository: https://github.com/Lumonopolis/synth-match
 - Browser Studio: https://lumonopolis.github.io/synth-match/
 - Benchmarks: https://github.com/Lumonopolis/synth-match/blob/main/BENCHMARKS.md
+- PyPI (`synth-match`): https://pypi.org/project/synth-match/ (`pip install synth-match`)
+- npm (`synth-match-core`): https://www.npmjs.com/package/synth-match-core (`npm install synth-match-core`)
 
 ## Capabilities
 - Converts a single-note audio clip (WAV, MP3, or mic capture) into an editable 6-operator Yamaha DX7 / Dexed `.syx` patch (163-byte VCED single voice or 4,104-byte 32-voice VMEM cartridge) on CPU.

@@ -29,10 +29,8 @@ Turn any single-note audio clip into a playable, velocity- and keyboard-scaled Y
 
 ## Quickstart
 
-Download `synth_match-0.1.0-py3-none-any.whl` from [GitHub Releases](https://github.com/Lumonopolis/synth-match/releases) or install from a local checkout:
-
 ```bash
-pip install ./synth_match-0.1.0-py3-none-any.whl   # or from a checkout: pip install -e ./python
+pip install synth-match
 synth-match fit sample.wav -o matched.syx --master --render preview.wav
 synth-match fit note_ff.wav -o expr.syx --layer note_pp.wav:0.30 --layer note_hi.wav:1.0:72
 synth-match fit sample.wav -o dexed-bank.syx --bank
@@ -46,7 +44,7 @@ save_vced(fit_patch(audio, sample_rate=sr, mode="master").patch, "matched.syx")
 ```
 
 ```ts
-// Download synth-match-core-0.1.0.tgz from GitHub Releases: npm install ./synth-match-core-0.1.0.tgz
+// npm install synth-match-core
 import { dumpVced, fitPatch } from "synth-match-core";
 
 const syx = dumpVced(fitPatch(monoFloatSamples, 16000, { mode: "master" }).patch);

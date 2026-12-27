@@ -7,10 +7,8 @@ Zero-dependency TypeScript Yamaha DX7 6-operator FM synthesizer, 163-byte VCED /
 
 ## Install
 
-Download `synth-match-core-0.1.0.tgz` from [GitHub Releases](https://github.com/Lumonopolis/synth-match/releases):
-
 ```bash
-npm install ./synth-match-core-0.1.0.tgz
+npm install synth-match-core
 ```
 
 ## Quickstart
