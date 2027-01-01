@@ -205,7 +205,6 @@ def exercise(browser: Browser, url: str, mobile: bool) -> tuple[dict, dict]:
     press("#btn-master")
     page.wait_for_function("window.__synthMatchState().solving")
     if not mobile:
-        page.wait_for_timeout(220)
         assert "MASTER SOLVE" in get("#lcd-text").text_content()
         assert get("#alg-graph[inert] .op-node").count() == 6
         assert get("#led").get_attribute("data-digits") == "--"

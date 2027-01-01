@@ -53,5 +53,8 @@ Issues = "https://github.com/Lumonopolis/synth-match/issues"
 where = ["."]
 include = ["synth_match*"]
 
+[tool.setuptools.package-data]
+synth_match = ["_fastcore.c"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

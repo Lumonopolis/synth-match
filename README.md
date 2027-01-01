@@ -15,10 +15,10 @@ Turn any single-note audio clip into a playable, velocity- and keyboard-scaled Y
 ## Why use it
 
 - **Playable across octaves and dynamics:** A raw single-note sample breaks down when pitched across a keyboard; `synth-match` solves directly in 6-operator DX7 FM parameter space on CPU with no cloud API or paid plugin.
-- **Fast preview + deep `--master` fit:** Runs an instant live match (`~0.5–0.7 s` in Python) or a deeper multi-topology `--master` pass (`~1.4–2.0 s`) that tightens attack transients and upper harmonics.
-- **Expressive DX7 scaling:** Calibrates real DX7 keyboard level scaling, keyboard rate scaling, and per-operator velocity sensitivity automatically from one note — or jointly across multi-velocity and multi-octave recordings (`--layer`).
+- **Instant preview + deep `--master` fit:** Matches a note in `26–41 ms` (`standard`, `28–48 ms` in TypeScript/WASM) or runs a deeper multi-topology `--master` pass in `77–116 ms` (`86–147 ms` in TypeScript/WASM) that tightens attack transients and upper harmonics.
+- **Expressive DX7 scaling:** Calibrates real DX7 keyboard level scaling, keyboard rate scaling, and per-operator velocity sensitivity automatically from one note — or jointly across multi-velocity and multi-octave recordings (`--layer`, `~103 ms` for 5 layers).
 - **Hardware- and Dexed-ready `.syx`:** Supports all 32 DX7 algorithms, exports exact 163 B single-voice (VCED) and 4,104 B 32-voice cartridge (VMEM) `.syx` files, and can send SysEx over Web MIDI to all connected outputs when you grant SysEx permission.
-- **Your files stay on your device:** Runs locally on CPU with no model weights or cloud uploads.
+- **Your files stay on your device:** Runs locally on CPU with zero model weights, zero external runtime dependencies, and no cloud uploads.
 
 ## Play and edit a patch
 
@@ -54,17 +54,16 @@ const syx = dumpVced(fitPatch(monoFloatSamples, 16000, { mode: "master" }).patch
 
 | Benchmark | `standard` | **`--master`** | `--master` vs. a 240-evaluation evolutionary baseline |
 | --- | ---: | ---: | --- |
-| Held-out DX7 (`48` patches, `29` algs) | `0.0322` MR-STFT | **`0.0288` MR-STFT** (`0.0448` pMel) | `-57.5%` MR-STFT |
-| Acoustic & analog synths (`24` targets) | `0.1376` MR-STFT | **`0.1217` MR-STFT** (`0.1749` pMel) | `-49.5%` MR-STFT |
-| Real CC0 studio WAVs (`12` clips) | `0.2876` MR-STFT | **`0.2836` MR-STFT** (`1.67¢` median pitch error) | `-21.0%` MR-STFT |
+| Held-out DX7 (`48` patches, `29` algs) | `0.0325` MR-STFT (`26 ms`) | **`0.0276` MR-STFT** (`0.0429` pMel, `77 ms`) | `-58.8%` MR-STFT |
+| Acoustic & analog synths (`24` targets) | `0.1365` MR-STFT (`31 ms`) | **`0.1150` MR-STFT** (`0.1654` pMel, `90 ms`) | `-52.3%` MR-STFT |
+| Real CC0 studio WAVs (`12` clips) | `0.2840` MR-STFT (`41 ms`) | **`0.2768` MR-STFT** (`0.3098` pMel, `116 ms`) | `-23.5%` MR-STFT |
 
-On 32 unseen `(note, velocity)` pairs across 8 expressive instruments, a 5-layer `standard` expressive fit cuts held-out MR-STFT from `0.0321` to `0.0211` and dynamic-range error `12.9×` (`3.83 → 0.30 dB`) compared with a static single-note patch without scaling. Full per-instrument tables, eval budgets, Python↔TS parity, and diagnostic A/B audio: [BENCHMARKS.md](BENCHMARKS.md).
+Pitch detection hits `0/84` octave slips (`0.82¢`–`1.67¢` median error across all three suites), including sub-octave carriers, steep Pitch-EG plucks, and missing-fundamental tubular bells. On 32 unseen `(note, velocity)` pairs across 8 expressive instruments, a 5-layer `standard` expressive fit (`103 ms` median) cuts held-out MR-STFT from `0.0321` to `0.0213` and dynamic-range error `12.8×` (`3.83 → 0.30 dB`) compared with a static single-note patch without scaling. Full per-instrument tables, eval budgets, Python↔TS parity, and diagnostic A/B audio: [BENCHMARKS.md](BENCHMARKS.md).
 
 ## Limits and license
 
 - Targets single pitched or percussive notes (`0.25–1.25 s`) per layer; polyphonic chords and noisy field recordings are out of scope.
-- Approximates analog lowpass sweeps and breathiness via FM + feedback; does not clone room reverb, stereo chorus, or continuous wind tremulants.
-- Prominent `0.5×` sub-octave carriers or steep percussive pitch drops can shift detected pitch toward the sub-octave or sweep centroid.
+- Approximates analog lowpass sweeps, breathiness, and dense metallic chimes within 6 FM operators and feedback; does not clone room reverb, stereo chorus, or continuous wind tremulants.
 
 - **Code:** [MIT](LICENSE).
 - **Studio font:** Uppercase subset of [Archivo](web/public/archivo-OFL.txt) under the SIL Open Font License 1.1.

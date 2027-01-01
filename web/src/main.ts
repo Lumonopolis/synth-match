@@ -85,14 +85,15 @@ function refresh() {
     (mode === "master" ? "MASTER" : "MATCH ") +
     " " +
     (Math.round(metrics.matchScore) + "%").padStart(4);
+  const timeText =
+    solveTimeMs < 1000 ? Math.round(solveTimeMs) + "ms" : (solveTimeMs / 1000).toFixed(1) + "s";
   const bottom =
     noteName(Math.round(hzToMidi(f0Hz))).padEnd(4) +
     f0Hz.toFixed(1) +
     "Hz  FB" +
     patch.feedback +
     "  " +
-    (solveTimeMs / 1000).toFixed(1) +
-    "s";
+    timeText;
   display(top, notification || noteLine || editLine || bottom, patch.algorithm);
 }
 function message(text: string) {
@@ -523,7 +524,7 @@ function run(mode: SolveMode, next = target) {
   const progress = () => {
     if (!solving || generation !== id) return;
     const elapsed = performance.now() - start;
-    const length = mode === "master" ? 1200 : 550;
+    const length = mode === "master" ? 160 : 55;
     display(
       (mode === "master" ? "MASTER" : "MATCH") + " SOLVE   6-OP FM",
       notification || bar(1 - Math.exp(-elapsed / length), 16).padEnd(18) + "ALG--",

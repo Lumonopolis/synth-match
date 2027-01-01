@@ -7,6 +7,7 @@ import {
   dumpVced,
   dumpVmem,
   DX7_ALGORITHMS,
+  estimatePitch,
   fitExpressivePatch,
   fitPatch,
   getAlgorithm,
@@ -127,4 +128,39 @@ test("TS two-gear Studio Master mode and expressive multi-velocity fitting", () 
   assert.equal(exp.layerMetrics.length, 3);
   assert.ok(exp.meanMrStft < 0.09, `Expressive mean MR-STFT ${exp.meanMrStft}`);
   assert.ok(exp.meanLevelErrDb < 3.5, `Expressive level err ${exp.meanLevelErrDb} dB`);
+});
+
+test("TS pitch estimator handles sub-octave carrier and missing-fundamental chime", () => {
+  const sr = 16000;
+  const n = sr;
+  // Sub-octave carrier
+  const fSub = 164.81;
+  const ySub = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    ySub[i] =
+      (0.35 * Math.sin(2 * Math.PI * 0.5 * fSub * t) +
+        Math.sin(2 * Math.PI * fSub * t) +
+        0.45 * Math.sin(2 * Math.PI * 2 * fSub * t) +
+        0.2 * Math.sin(2 * Math.PI * 3 * fSub * t)) *
+      Math.exp(-2 * t);
+  }
+  const pSub = estimatePitch(ySub, sr);
+  assert.ok(Math.abs(1200 * Math.log2(pSub.f0Hz / fSub)) < 20, `Sub-octave err: ${pSub.f0Hz}`);
+
+  // Missing-fundamental 8-mode tubular chime
+  const fChime = 293.66;
+  const modes = [[1.22, 0.25], [2.002, 0.85], [2.98, 1.0], [4.06, 0.72], [5.35, 0.45], [6.75, 0.25]];
+  const yChime = new Float64Array(n);
+  let pk = 1e-8;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    let s = 0;
+    for (const [r, a] of modes) s += a * Math.sin(2 * Math.PI * r * fChime * t) * Math.exp(-(1.2 + 0.3 * r) * t);
+    yChime[i] = s;
+    if (Math.abs(s) > pk) pk = Math.abs(s);
+  }
+  for (let i = 0; i < n; i++) yChime[i] /= pk;
+  const pChime = estimatePitch(yChime, sr);
+  assert.ok(Math.abs(1200 * Math.log2(pChime.f0Hz / fChime)) < 25, `Chime err: ${pChime.f0Hz}`);
 });

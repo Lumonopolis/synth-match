@@ -162,3 +162,28 @@ process.stdout.write(JSON.stringify(out));
     rms_pp = float(np.sqrt(np.mean(w_pp * w_pp)))
     rms_ff = float(np.sqrt(np.mean(w_ff * w_ff)))
     assert rms_ff > rms_pp * 1.5, f"Expected strong velocity dynamics, got ff={rms_ff:.4f} vs pp={rms_pp:.4f}"
+
+
+def test_python_typescript_end_to_end_fit_patch_parity() -> None:
+    """Verify bit-exact .syx and <1e-6 waveform parity across standard and master modes."""
+    from synth_match import fit_patch
+
+    assert TS_DIST.exists(), f"Build TS core first: {TS_DIST}"
+    src_patch = canonical_archetype_bank()[0]
+    audio = render_patch(src_patch, f0_hz=261.625565, duration_s=0.65, note_off_s=0.50, sample_rate=16000, normalize_peak=True)
+
+    for mode in ("standard", "master"):
+        py_res = fit_patch(audio, sample_rate=16000, mode=mode, patch_name="PARITY")
+        py_syx = dump_vced(py_res.patch)
+        node_script = f"""
+import * as core from {json.dumps(str(TS_DIST))};
+const src = core.canonicalArchetypeBank()[0];
+const audio = core.renderPatch(src, {{ f0Hz: 261.625565, durationS: 0.65, noteOffS: 0.50, sampleRate: 16000, normalizePeak: true }});
+const res = core.fitPatch(audio, 16000, {{ mode: {json.dumps(mode)}, patchName: "PARITY" }});
+process.stdout.write(JSON.stringify({{ syx: Array.from(core.dumpVced(res.patch)), wave: Array.from(res.renderedAudio) }}));
+"""
+        proc = subprocess.run(["node", "--input-type=module", "-e", node_script], capture_output=True, text=True, check=True)
+        ts = json.loads(proc.stdout)
+        assert bytes(ts["syx"]) == py_syx, f"Py↔TS {mode} fit_patch .syx mismatch"
+        diff = float(np.max(np.abs(py_res.rendered_audio - np.asarray(ts["wave"], dtype=np.float64))))
+        assert diff < 1e-6, f"Py↔TS {mode} fit_patch waveform diff {diff:.3e} >= 1e-6"

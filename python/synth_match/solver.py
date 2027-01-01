@@ -10,15 +10,59 @@ import numpy as np
 from .algorithms import get_algorithm
 from .bank import canonical_archetype_bank
 from .features import (
+    FastEvalTarget,
+    FullLossTarget,
     TargetAnalysis,
     _yin_f0_frame,
     analyze_target,
     build_fast_eval_target,
+    build_full_loss_target,
     compute_audio_metrics,
     compute_fast_loss_ds,
+    compute_full_loss_fast,
 )
 from .patch import DX7Operator, DX7Patch
-from .synth import hz_to_midi, keyboard_rate_scaling_offset, midi_to_hz, render_patch
+from .synth import FastDX7Engine, hz_to_midi, keyboard_rate_scaling_offset, midi_to_hz, render_patch
+
+
+def _clone_patch(p: DX7Patch) -> DX7Patch:
+    """Fast shallow-field clone of a DX7Patch (~20x faster than copy.deepcopy)."""
+    return DX7Patch(
+        name=p.name,
+        algorithm=p.algorithm,
+        feedback=p.feedback,
+        osc_sync=p.osc_sync,
+        transpose=p.transpose,
+        pitch_eg_rates=p.pitch_eg_rates,
+        pitch_eg_levels=p.pitch_eg_levels,
+        lfo_speed=p.lfo_speed,
+        lfo_delay=p.lfo_delay,
+        lfo_pmd=p.lfo_pmd,
+        lfo_amd=p.lfo_amd,
+        lfo_sync=p.lfo_sync,
+        lfo_wave=p.lfo_wave,
+        pitch_mod_sens=p.pitch_mod_sens,
+        operators=[
+            DX7Operator(
+                eg_rates=op.eg_rates,
+                eg_levels=op.eg_levels,
+                kbd_break_point=op.kbd_break_point,
+                kbd_left_depth=op.kbd_left_depth,
+                kbd_right_depth=op.kbd_right_depth,
+                kbd_left_curve=op.kbd_left_curve,
+                kbd_right_curve=op.kbd_right_curve,
+                kbd_rate_scaling=op.kbd_rate_scaling,
+                amp_mod_sens=op.amp_mod_sens,
+                key_vel_sens=op.key_vel_sens,
+                output_level=op.output_level,
+                osc_mode=op.osc_mode,
+                freq_coarse=op.freq_coarse,
+                freq_fine=op.freq_fine,
+                detune=op.detune,
+            )
+            for op in p.operators
+        ],
+    )
 
 
 @dataclass
@@ -703,30 +747,51 @@ class _BudgetEvaluator:
     def __init__(self, target: TargetAnalysis) -> None:
         self.target = target
         self.fast = build_fast_eval_target(target)
-        self.n_evals = 0
-
-    def eval_fast(self, patch: DX7Patch) -> float:
-        self.n_evals += 1
-        y = render_patch(
-            patch,
+        self.engine_fast = FastDX7Engine(
             f0_hz=self.fast.f0_hz,
             duration_s=self.fast.duration_s,
             note_off_s=self.fast.note_off_s,
             sample_rate=self.fast.sample_rate,
-            normalize_peak=False,
+            max_branch_cache=64,
         )
+        self._engine_full: FastDX7Engine | None = None
+        self._full_loss_target: FullLossTarget | None = None
+        self.n_evals = 0
+
+    def _ensure_full(self) -> tuple[FastDX7Engine, FullLossTarget]:
+        if self._engine_full is None:
+            self._engine_full = FastDX7Engine(
+                f0_hz=self.target.f0_hz,
+                duration_s=self.target.duration_s,
+                note_off_s=self.target.note_off_s,
+                sample_rate=self.target.sample_rate,
+                max_branch_cache=32,
+            )
+            self._full_loss_target = build_full_loss_target(self.target)
+        return self._engine_full, self._full_loss_target  # type: ignore[return-value]
+
+    def eval_fast(self, patch: DX7Patch) -> float:
+        self.n_evals += 1
+        fused = self.engine_fast.eval_fast_loss_fused(patch, self.fast.c_args)
+        if fused is not None:
+            return fused
+        y = self.engine_fast.render(patch, normalize_peak=False, copy_out=False)
         return compute_fast_loss_ds(self.fast, y)
+
+    def eval_full_loss(self, patch: DX7Patch) -> float:
+        """Exact 16 kHz dual-res STFT loss without DCT/dict overhead (for polish loops)."""
+        self.n_evals += 1
+        eng, flt = self._ensure_full()
+        fused = eng.eval_full_loss_fused(patch, flt.c_args)
+        if fused is not None:
+            return fused
+        y = eng.render(patch, normalize_peak=False, copy_out=False)
+        return compute_full_loss_fast(flt, y)
 
     def eval_full(self, patch: DX7Patch) -> tuple[dict[str, float], np.ndarray]:
         self.n_evals += 1
-        y = render_patch(
-            patch,
-            f0_hz=self.target.f0_hz,
-            duration_s=self.target.duration_s,
-            note_off_s=self.target.note_off_s,
-            sample_rate=self.target.sample_rate,
-            normalize_peak=True,
-        )
+        eng, _ = self._ensure_full()
+        y = eng.render(patch, normalize_peak=True, copy_out=True)
         return compute_audio_metrics(self.target, y), y
 
 
@@ -739,23 +804,24 @@ def _ratio_sweep(
     deep: bool = False,
 ) -> tuple[DX7Patch, float]:
     """Discrete sweep over feedback and active modulator frequency ratios to escape Bessel local minima."""
-    p = copy.deepcopy(patch)
+    p = _clone_patch(patch)
     alg = get_algorithm(p.algorithm)
     carriers = set(alg.carriers)
 
-    # 1. Feedback sweep across full analog-to-clean range
-    orig_fb = p.feedback
-    best_fb = orig_fb
-    fb_grid = (0, 2, 4, 5, 6, 7) if deep else (0, 3, 5, 6, 7)
-    for fb in fb_grid:
-        if fb == orig_fb:
-            continue
-        p.feedback = fb
-        loss = evaluator.eval_fast(p)
-        if loss < best_loss:
-            best_loss = loss
-            best_fb = fb
-    p.feedback = best_fb
+    # 1. Feedback sweep across full analog-to-clean range (skip if feedback op is muted)
+    if p.operators[alg.feedback_src - 1].output_level > 0:
+        orig_fb = p.feedback
+        best_fb = orig_fb
+        fb_grid = (0, 2, 4, 5, 6, 7) if deep else (0, 3, 5, 6, 7)
+        for fb in fb_grid:
+            if fb == orig_fb:
+                continue
+            p.feedback = fb
+            loss = evaluator.eval_fast(p)
+            if loss < best_loss:
+                best_loss = loss
+                best_fb = fb
+        p.feedback = best_fb
 
     # 2. Active modulator (plus top secondary non-sub carrier) ratio sweep
     cand_ratios: list[tuple[int, int]] = (
@@ -917,34 +983,58 @@ def _extract_param_vector(patch: DX7Patch) -> tuple[list[int], list[tuple[str, i
     return vals, specs
 
 
+def _set_param_inplace(p: DX7Patch, carriers: list[int], spec: tuple[str, int, int], val: int) -> None:
+    iv = 0 if val < 0 else (99 if val > 99 else val)
+    kind, op_i, sub_i = spec
+    if kind == "ol":
+        p.operators[op_i].output_level = iv
+    elif kind == "rate":
+        r = p.operators[op_i].eg_rates
+        if sub_i == 0:
+            p.operators[op_i].eg_rates = (iv, r[1], r[2], r[3])
+        elif sub_i == 1:
+            p.operators[op_i].eg_rates = (r[0], iv, r[2], r[3])
+        elif sub_i == 2:
+            p.operators[op_i].eg_rates = (r[0], r[1], iv, r[3])
+        else:
+            p.operators[op_i].eg_rates = (r[0], r[1], r[2], iv)
+    elif kind == "level":
+        lv = p.operators[op_i].eg_levels
+        if sub_i == 0:
+            p.operators[op_i].eg_levels = (iv, lv[1], lv[2], lv[3])
+        elif sub_i == 1:
+            p.operators[op_i].eg_levels = (lv[0], iv, lv[2], lv[3])
+        elif sub_i == 2:
+            p.operators[op_i].eg_levels = (lv[0], lv[1], iv, lv[3])
+        else:
+            p.operators[op_i].eg_levels = (lv[0], lv[1], lv[2], iv)
+    elif kind == "c_rate":
+        for ci in carriers:
+            if p.operators[ci].output_level > 0:
+                r = p.operators[ci].eg_rates
+                if sub_i == 0:
+                    p.operators[ci].eg_rates = (iv, r[1], r[2], r[3])
+                elif sub_i == 1:
+                    p.operators[ci].eg_rates = (r[0], iv, r[2], r[3])
+                elif sub_i == 2:
+                    p.operators[ci].eg_rates = (r[0], r[1], iv, r[3])
+                else:
+                    p.operators[ci].eg_rates = (r[0], r[1], r[2], iv)
+    elif kind == "c_level":
+        for ci in carriers:
+            if p.operators[ci].output_level > 0:
+                lv = p.operators[ci].eg_levels
+                if sub_i == 1:
+                    p.operators[ci].eg_levels = (lv[0], iv, lv[2], lv[3])
+                else:
+                    p.operators[ci].eg_levels = (lv[0], lv[1], iv, lv[3])
+
+
 def _apply_param_vector(patch: DX7Patch, vals: list[int], specs: list[tuple[str, int, int]]) -> DX7Patch:
-    p = copy.deepcopy(patch)
-    alg = get_algorithm(p.algorithm)
-    carriers = [c - 1 for c in alg.carriers]
-    for v, (kind, op_i, sub_i) in zip(vals, specs):
-        iv = max(0, min(99, int(round(v))))
-        if kind == "ol":
-            p.operators[op_i].output_level = iv
-        elif kind == "rate":
-            r = list(p.operators[op_i].eg_rates)
-            r[sub_i] = iv
-            p.operators[op_i].eg_rates = tuple(r)  # type: ignore[assignment]
-        elif kind == "level":
-            lv = list(p.operators[op_i].eg_levels)
-            lv[sub_i] = iv
-            p.operators[op_i].eg_levels = tuple(lv)  # type: ignore[assignment]
-        elif kind == "c_rate":
-            for ci in carriers:
-                if p.operators[ci].output_level > 0:
-                    r = list(p.operators[ci].eg_rates)
-                    r[sub_i] = iv
-                    p.operators[ci].eg_rates = tuple(r)  # type: ignore[assignment]
-        elif kind == "c_level":
-            for ci in carriers:
-                if p.operators[ci].output_level > 0:
-                    lv = list(p.operators[ci].eg_levels)
-                    lv[sub_i] = iv
-                    p.operators[ci].eg_levels = tuple(lv)  # type: ignore[assignment]
+    p = _clone_patch(patch)
+    carriers = [c - 1 for c in get_algorithm(p.algorithm).carriers]
+    for v, spec in zip(vals, specs):
+        _set_param_inplace(p, carriers, spec, int(round(v)))
     return p
 
 
@@ -954,15 +1044,30 @@ def _hooke_jeeves_refine(
     evaluator: _BudgetEvaluator,
     steps: tuple[int, ...] = (14, 7, 3),
     max_evals: int = 130,
+    dominance_cutoff: float | None = None,
 ) -> tuple[DX7Patch, float]:
-    """Multi-scale Hooke-Jeeves pattern search directly in exact DX7 integer space."""
+    """Multi-scale Hooke-Jeeves pattern search directly in exact DX7 integer space (zero-deepcopy in-place)."""
     vals, specs = _extract_param_vector(patch)
     base_vals = list(vals)
     base_loss = best_loss
     start_evals = evaluator.n_evals
+    work = _clone_patch(patch)
+    carriers = [c - 1 for c in get_algorithm(work.algorithm).carriers]
+    seen: dict[tuple[int, ...], float] = {tuple(base_vals): base_loss}
+
+    def _eval_vec(vec: list[int]) -> float:
+        key = tuple(vec)
+        cached = seen.get(key)
+        if cached is not None:
+            return cached
+        l_val = evaluator.eval_fast(work)
+        seen[key] = l_val
+        return l_val
 
     for step in steps:
         if evaluator.n_evals - start_evals >= max_evals:
+            break
+        if dominance_cutoff is not None and step <= 4 and base_loss > dominance_cutoff:
             break
         improved_round = True
         round_count = 0
@@ -975,37 +1080,45 @@ def _hooke_jeeves_refine(
             for d in range(len(trial)):
                 if evaluator.n_evals - start_evals >= max_evals:
                     break
+                spec = specs[d]
                 orig = trial[d]
                 best_d = orig
-                # Probe +step then -step
                 if orig + step <= 99:
                     trial[d] = orig + step
-                    cand_loss = evaluator.eval_fast(_apply_param_vector(patch, trial, specs))
+                    _set_param_inplace(work, carriers, spec, orig + step)
+                    cand_loss = _eval_vec(trial)
                     if cand_loss < trial_loss - 1e-4:
                         trial_loss = cand_loss
                         best_d = orig + step
                 if best_d == orig and orig - step >= 0:
                     trial[d] = orig - step
-                    cand_loss = evaluator.eval_fast(_apply_param_vector(patch, trial, specs))
+                    _set_param_inplace(work, carriers, spec, orig - step)
+                    cand_loss = _eval_vec(trial)
                     if cand_loss < trial_loss - 1e-4:
                         trial_loss = cand_loss
                         best_d = orig - step
                 trial[d] = best_d
+                _set_param_inplace(work, carriers, spec, best_d)
 
             if trial_loss < base_loss - 1e-4:
                 improved_round = True
-                # Hooke-Jeeves momentum pattern jump along successful direction
                 pattern = [max(0, min(99, 2 * t - b)) for t, b in zip(trial, base_vals)]
                 if pattern != trial and (evaluator.n_evals - start_evals) < max_evals:
-                    pat_loss = evaluator.eval_fast(_apply_param_vector(patch, pattern, specs))
+                    for d, pv in enumerate(pattern):
+                        if pv != trial[d]:
+                            _set_param_inplace(work, carriers, specs[d], pv)
+                    pat_loss = _eval_vec(pattern)
                     if pat_loss < trial_loss - 1e-4:
                         base_vals = pattern
                         base_loss = pat_loss
                         continue
+                    for d, tv in enumerate(trial):
+                        if tv != pattern[d]:
+                            _set_param_inplace(work, carriers, specs[d], tv)
                 base_vals = trial
                 base_loss = trial_loss
 
-    return _apply_param_vector(patch, base_vals, specs), base_loss
+    return work, base_loss
 
 
 def calibrate_expressive_patch(patch: DX7Patch, target: TargetAnalysis, midi_note: float) -> DX7Patch:
@@ -1014,7 +1127,7 @@ def calibrate_expressive_patch(patch: DX7Patch, target: TargetAnalysis, midi_not
     Anchors kbd_break_point at midi_note and compensates KRS at midi_note so single-note accuracy
     at (midi_note, vel=1.0) is preserved while multi-octave chords and velocity dynamics come alive.
     """
-    p = copy.deepcopy(patch)
+    p = _clone_patch(patch)
     alg = get_algorithm(p.algorithm)
     carriers = set(alg.carriers)
     bp = max(0, min(99, int(round(midi_note - 21.0))))
@@ -1061,28 +1174,29 @@ def calibrate_expressive_patch(patch: DX7Patch, target: TargetAnalysis, midi_not
 
 def _full_res_master_polish(
     patch: DX7Patch,
-    best_metrics: dict[str, float],
-    best_audio: np.ndarray,
+    best_loss: float,
     evaluator: _BudgetEvaluator,
     target: TargetAnalysis,
     max_evals: int = 56,
-) -> tuple[DX7Patch, dict[str, float], np.ndarray]:
+) -> tuple[DX7Patch, float]:
     """Direct 16 kHz dual-res STFT coordinate polish for 4-8 kHz air, detune, and Pitch-EG transients."""
-    p = copy.deepcopy(patch)
+    p = _clone_patch(patch)
     alg = get_algorithm(p.algorithm)
     carriers = set(alg.carriers)
     start_e = evaluator.n_evals
 
-    # 1. Full feedback sweep 0..7 on 16 kHz dual-res objective
+    # 1. Feedback sweep across 0, 2, 4, 5, 6, 7 on 16 kHz dual-res objective
     orig_fb = p.feedback
+    best_fb = orig_fb
     for fb in (0, 2, 4, 5, 6, 7):
         if fb == orig_fb or evaluator.n_evals - start_e >= max_evals:
             continue
-        cand = copy.deepcopy(p)
-        cand.feedback = fb
-        m, a = evaluator.eval_full(cand)
-        if m["loss"] < best_metrics["loss"] - 1e-4:
-            p, best_metrics, best_audio = cand, m, a
+        p.feedback = fb
+        l_val = evaluator.eval_full_loss(p)
+        if l_val < best_loss - 1e-4:
+            best_loss = l_val
+            best_fb = fb
+    p.feedback = best_fb
 
     # 2. Multi-carrier detune polish on active secondary carriers
     for c_idx in alg.carriers[1:]:
@@ -1090,52 +1204,159 @@ def _full_res_master_polish(
         if p.operators[ci].output_level < 45 or evaluator.n_evals - start_e >= max_evals:
             continue
         orig_det = p.operators[ci].detune
+        best_det = orig_det
         for det in (3, 5, 7, 9, 11):
             if det == orig_det or evaluator.n_evals - start_e >= max_evals:
                 continue
-            cand = copy.deepcopy(p)
-            cand.operators[ci].detune = det
-            m, a = evaluator.eval_full(cand)
-            if m["loss"] < best_metrics["loss"] - 1e-4:
-                p, best_metrics, best_audio = cand, m, a
+            p.operators[ci].detune = det
+            l_val = evaluator.eval_full_loss(p)
+            if l_val < best_loss - 1e-4:
+                best_loss = l_val
+                best_det = det
+        p.operators[ci].detune = best_det
 
-    # 3. Direct 16 kHz OL & modulator decay/sustain polish (captures 4-8 kHz treble invisible at 8 kHz!)
+    # 3. Direct 16 kHz OL polish (captures 4-8 kHz treble invisible at 8 kHz)
     active_ops = [i for i in range(6) if (i + 1) in carriers or p.operators[i].output_level > 0]
+    moved_ops: set[int] = set()
     for step in (4, 2, 1):
         for op_i in active_ops:
             if evaluator.n_evals - start_e >= max_evals:
                 break
+            if step == 1 and op_i not in moved_ops:
+                continue
             orig_ol = p.operators[op_i].output_level
             best_ol = orig_ol
             for delta in (step, -step):
                 nv = orig_ol + delta
                 if not (0 <= nv <= 99) or evaluator.n_evals - start_e >= max_evals:
                     continue
-                cand = copy.deepcopy(p)
-                cand.operators[op_i].output_level = nv
-                m, a = evaluator.eval_full(cand)
-                if m["loss"] < best_metrics["loss"] - 2e-4:
-                    p, best_metrics, best_audio = cand, m, a
+                p.operators[op_i].output_level = nv
+                l_val = evaluator.eval_full_loss(p)
+                if l_val < best_loss - 2e-4:
+                    best_loss = l_val
                     best_ol = nv
+                    moved_ops.add(op_i)
                     break
             p.operators[op_i].output_level = best_ol
 
+    # 3b. Direct 16 kHz modulator decay/sustain (R2, L2, L3) polish on top 2 active modulators
+    top_mods = [i for i in range(6) if (i + 1) not in carriers and p.operators[i].output_level >= 35]
+    top_mods.sort(key=lambda i: p.operators[i].output_level, reverse=True)
+    for op_i in top_mods[:2]:
+        op = p.operators[op_i]
+        for step in (10, 4):
+            if evaluator.n_evals - start_e >= max_evals:
+                break
+            # R2 decay rate
+            orig_r2 = op.eg_rates[1]
+            best_r2 = orig_r2
+            for delta in (step, -step):
+                nv = orig_r2 + delta
+                if not (0 <= nv <= 99) or evaluator.n_evals - start_e >= max_evals:
+                    continue
+                r = op.eg_rates
+                op.eg_rates = (r[0], nv, r[2], r[3])
+                l_val = evaluator.eval_full_loss(p)
+                if l_val < best_loss - 2e-4:
+                    best_loss = l_val
+                    best_r2 = nv
+                    break
+            r = op.eg_rates
+            op.eg_rates = (r[0], best_r2, r[2], r[3])
+            # L3 sustain level
+            orig_l3 = op.eg_levels[2]
+            best_l3 = orig_l3
+            for delta in (step, -step):
+                nv = orig_l3 + delta
+                if not (0 <= nv <= 99) or evaluator.n_evals - start_e >= max_evals:
+                    continue
+                lv = op.eg_levels
+                op.eg_levels = (lv[0], lv[1], nv, lv[3])
+                l_val = evaluator.eval_full_loss(p)
+                if l_val < best_loss - 2e-4:
+                    best_loss = l_val
+                    best_l3 = nv
+                    break
+            lv = op.eg_levels
+            op.eg_levels = (lv[0], lv[1], best_l3, lv[3])
+
+    # 3c. Direct 16 kHz shared carrier EG (R1, R2, L2, L3) polish (captures breath/attack & sustain body)
+    c_ops = [c - 1 for c in alg.carriers if p.operators[c - 1].output_level > 0]
+    if c_ops and evaluator.n_evals - start_e + 8 <= max_evals:
+        first_c = p.operators[c_ops[0]]
+        for kind, sub_i, step in (("r", 0, 8), ("r", 1, 8), ("l", 1, 8), ("l", 2, 8)):
+            if evaluator.n_evals - start_e >= max_evals:
+                break
+            orig_v = first_c.eg_rates[sub_i] if kind == "r" else first_c.eg_levels[sub_i]
+            best_v = orig_v
+            for delta in (step, -step):
+                nv = orig_v + delta
+                if not (0 <= nv <= 99) or evaluator.n_evals - start_e >= max_evals:
+                    continue
+                for ci in c_ops:
+                    if kind == "r":
+                        r = p.operators[ci].eg_rates
+                        p.operators[ci].eg_rates = (
+                            nv if sub_i == 0 else r[0],
+                            nv if sub_i == 1 else r[1],
+                            r[2],
+                            r[3],
+                        )
+                    else:
+                        lv = p.operators[ci].eg_levels
+                        p.operators[ci].eg_levels = (
+                            lv[0],
+                            nv if sub_i == 1 else lv[1],
+                            nv if sub_i == 2 else lv[2],
+                            lv[3],
+                        )
+                l_val = evaluator.eval_full_loss(p)
+                if l_val < best_loss - 2e-4:
+                    best_loss = l_val
+                    best_v = nv
+                    break
+            for ci in c_ops:
+                if kind == "r":
+                    r = p.operators[ci].eg_rates
+                    p.operators[ci].eg_rates = (
+                        best_v if sub_i == 0 else r[0],
+                        best_v if sub_i == 1 else r[1],
+                        r[2],
+                        r[3],
+                    )
+                else:
+                    lv = p.operators[ci].eg_levels
+                    p.operators[ci].eg_levels = (
+                        lv[0],
+                        best_v if sub_i == 1 else lv[1],
+                        best_v if sub_i == 2 else lv[2],
+                        lv[3],
+                    )
+
     # 4. Pitch-EG attack transient polish for percussive/plucked/brass onsets
     if target.attack_time_s < 0.09 and evaluator.n_evals - start_e + 4 <= max_evals:
-        orig_pl1 = p.pitch_eg_levels[0]
-        peg_cands = [50, 53, 56, 47] if orig_pl1 == 50 else [50, max(0, orig_pl1 - 3), min(99, orig_pl1 + 3)]
+        orig_pl = p.pitch_eg_levels
+        orig_pr = p.pitch_eg_rates
+        best_pl = orig_pl
+        best_pr = orig_pr
+        orig_pl1 = orig_pl[0]
+        peg_cands = [53, 56, 47] if orig_pl1 == 50 else [50, max(0, orig_pl1 - 3), min(99, orig_pl1 + 3)]
         for pl1 in peg_cands:
             if pl1 == orig_pl1 or evaluator.n_evals - start_e >= max_evals:
                 continue
-            cand = copy.deepcopy(p)
-            cand.pitch_eg_levels = (pl1, 50, 50, 50)
-            cand.pitch_eg_rates = (99, 88 if pl1 != 50 else 99, 72, 80)
-            m, a = evaluator.eval_full(cand)
-            # Require clear improvement (>= 0.004) to prevent spurious glides on pure steady tones
-            if m["loss"] < best_metrics["loss"] - 0.004:
-                p, best_metrics, best_audio = cand, m, a
+            cand_pl = (pl1, 50, 50, 50)
+            cand_pr = (99, 88 if pl1 != 50 else 99, 72, 80)
+            p.pitch_eg_levels = cand_pl
+            p.pitch_eg_rates = cand_pr
+            l_val = evaluator.eval_full_loss(p)
+            if l_val < best_loss - 0.004:
+                best_loss = l_val
+                best_pl = cand_pl
+                best_pr = cand_pr
+        p.pitch_eg_levels = best_pl
+        p.pitch_eg_rates = best_pr
 
-    return p, best_metrics, best_audio
+    return p, best_loss
 
 
 def fit_patch(
@@ -1150,9 +1371,9 @@ def fit_patch(
     """Invert a mono audio clip into an editable Yamaha DX7 6-operator FM patch on CPU.
 
     mode:
-      - "fast": ~180-250 ms rapid preview
-      - "standard" (default): ~250-380 ms instant high-accuracy live solve
-      - "master": ~1.8-3.2 s Studio Master deep topology + 16 kHz dual-STFT polish
+      - "fast": ~18-30 ms rapid preview
+      - "standard" (default): ~25-45 ms instant high-accuracy live solve
+      - "master": ~75-120 ms Studio Master deep topology + Alternating BCD + 16 kHz dual-STFT polish
     """
     t0 = time.perf_counter()
     eff_mode = mode if mode is not None else ("fast" if fast_mode else "standard")
@@ -1195,25 +1416,25 @@ def fit_patch(
         if len(top_seeds) >= top_k_algs:
             break
 
-    # Stage 3A: Discrete ratio & feedback sweep across top topologies
+    # Stage 3A: Clean pre-OL discrete ratio & feedback sweep across top topologies
     swept: list[tuple[float, DX7Patch]] = []
     for loss, seed in top_seeds:
         p_sw, l_sw = _ratio_sweep(
-            seed, loss, evaluator, target, max_ops=4 if is_master else 2, deep=is_master
+            seed, loss, evaluator, target, max_ops=3 if is_master else 2, deep=False
         )
         swept.append((l_sw, p_sw))
     swept.sort(key=lambda pair: pair[0])
 
-    # Stage 3B: Multi-scale Hooke-Jeeves pattern search
+    # Stage 3B: Multi-scale Hooke-Jeeves pattern search across top topologies
     refined: list[tuple[float, DX7Patch]] = []
-    n_refine = 1 if is_fast else (3 if is_master else 2)
+    n_refine = 1 if is_fast else (4 if is_master else 2)
     for rank, (loss, seed) in enumerate(swept[:n_refine]):
         if is_fast:
             steps: tuple[int, ...] = (16, 8, 4)
             budget = 72
         elif is_master:
             steps = (16, 8, 4, 2, 1) if rank == 0 else (16, 8, 4, 2)
-            budget = 220 if rank == 0 else (150 if rank == 1 else 110)
+            budget = 190 if rank == 0 else (130 if rank == 1 else 110)
         else:
             steps = (16, 8, 4, 2) if rank == 0 else (14, 7, 3)
             budget = 130 if rank == 0 else 72
@@ -1224,49 +1445,65 @@ def fit_patch(
 
     refined.sort(key=lambda pair: pair[0])
 
-    # Stage 4: Full-duration 16 kHz scoring + fine polish on winner
-    best_patch = copy.deepcopy(refined[0][1])
-    best_metrics, best_audio = evaluator.eval_full(best_patch)
-    for alt_idx in range(1, min(len(refined), 3 if is_master else 2)):
-        alt_metrics, alt_audio = evaluator.eval_full(refined[alt_idx][1])
-        if alt_metrics["loss"] < best_metrics["loss"]:
-            best_patch = copy.deepcopy(refined[alt_idx][1])
-            best_metrics = alt_metrics
-            best_audio = alt_audio
+    # Stage 3C (Master): Alternating Block Coordinate Descent — deep ratio & micro-fine sweep
+    # AFTER OLs & EGs have converged, followed by targeted OL/EG re-fit when ratios improve!
+    if is_master:
+        bcd_refined: list[tuple[float, DX7Patch]] = []
+        for rank, (l_cur, p_cur) in enumerate(refined):
+            if rank < 2:
+                p_sw2, l_sw2 = _ratio_sweep(p_cur, l_cur, evaluator, target, max_ops=4, deep=True)
+                if l_sw2 < l_cur - 1e-4:
+                    p_ref2, l_ref2 = _hooke_jeeves_refine(
+                        p_sw2, l_sw2, evaluator, steps=(8, 4, 2, 1), max_evals=96
+                    )
+                    bcd_refined.append((l_ref2, p_ref2))
+                    if p_ref2.algorithm not in alg_best or l_ref2 < alg_best[p_ref2.algorithm]:
+                        alg_best[p_ref2.algorithm] = l_ref2
+                    continue
+            bcd_refined.append((l_cur, p_cur))
+        refined = sorted(bcd_refined, key=lambda pair: pair[0])
+
+    # Stage 4: Full-duration 16 kHz scoring + fine polish on winner (fast loss-only during search, full metrics once at end)
+    best_patch = _clone_patch(refined[0][1])
+    best_full_loss = evaluator.eval_full_loss(best_patch)
+    for alt_idx in range(1, min(len(refined), 4 if is_master else 2)):
+        alt_loss = evaluator.eval_full_loss(refined[alt_idx][1])
+        if alt_loss < best_full_loss:
+            best_patch = _clone_patch(refined[alt_idx][1])
+            best_full_loss = alt_loss
 
     if is_master:
-        best_patch, best_metrics, best_audio = _full_res_master_polish(
-            best_patch, best_metrics, best_audio, evaluator, target, max_evals=56
+        best_patch, best_full_loss = _full_res_master_polish(
+            best_patch, best_full_loss, evaluator, target, max_evals=96
         )
     else:
-        # Fine feedback check on full-duration dual-res objective
         orig_fb = best_patch.feedback
+        best_fb = orig_fb
         for fb in (max(0, orig_fb - 1), min(7, orig_fb + 1)):
             if fb == orig_fb:
                 continue
-            cand_p = copy.deepcopy(best_patch)
-            cand_p.feedback = fb
-            m, a = evaluator.eval_full(cand_p)
-            if m["loss"] < best_metrics["loss"] - 1e-4:
-                best_patch = cand_p
-                best_metrics = m
-                best_audio = a
+            best_patch.feedback = fb
+            l_val = evaluator.eval_full_loss(best_patch)
+            if l_val < best_full_loss - 1e-4:
+                best_full_loss = l_val
+                best_fb = fb
+        best_patch.feedback = best_fb
 
         alg = get_algorithm(best_patch.algorithm)
         if len(alg.carriers) >= 2:
             sec_c = alg.carriers[1] - 1
             if best_patch.operators[sec_c].output_level >= 50:
                 orig_det = best_patch.operators[sec_c].detune
+                best_det = orig_det
                 for det in (4, 7, 10):
                     if det == orig_det:
                         continue
-                    cand_p = copy.deepcopy(best_patch)
-                    cand_p.operators[sec_c].detune = det
-                    m, a = evaluator.eval_full(cand_p)
-                    if m["loss"] < best_metrics["loss"] - 1e-4:
-                        best_patch = cand_p
-                        best_metrics = m
-                        best_audio = a
+                    best_patch.operators[sec_c].detune = det
+                    l_val = evaluator.eval_full_loss(best_patch)
+                    if l_val < best_full_loss - 1e-4:
+                        best_full_loss = l_val
+                        best_det = det
+                best_patch.operators[sec_c].detune = best_det
 
     midi_float = hz_to_midi(target.f0_hz)
     midi_note = int(round(midi_float))
@@ -1274,11 +1511,11 @@ def fit_patch(
 
     if expressive:
         best_patch = calibrate_expressive_patch(best_patch, target, midi_float)
-        # Re-evaluate rendered audio at anchor pitch & velocity=1.0 so metrics stay 100% honest
-        best_metrics, best_audio = evaluator.eval_full(best_patch)
 
     best_patch.name = patch_name
     best_patch = best_patch.clamped()
+    # Final honest 16 kHz metrics + rendered audio (exactly once)
+    best_metrics, best_audio = evaluator.eval_full(best_patch)
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
 
     return FitResult(
@@ -1337,64 +1574,55 @@ def fit_expressive_patch(
         mode=mode,
         expressive=True,
     )
-    patch = copy.deepcopy(anchor_res.patch)
+    patch = _clone_patch(anchor_res.patch)
     alg = get_algorithm(patch.algorithm)
     carriers = set(alg.carriers)
     n_evals = anchor_res.n_evals
 
-    # Anchor rendered RMS at anchor (midi, vel) to calibrate exact inter-layer dynamic-range ratio
-    def _anchor_rms(p: DX7Patch) -> float:
-        f0_a = midi_to_hz(anchor_midi) if anchor_lay.midi_note is not None else anchor_ana.f0_hz
-        ya = render_patch(
-            p,
-            f0_hz=f0_a,
-            duration_s=anchor_ana.duration_s,
-            note_off_s=anchor_ana.note_off_s,
-            sample_rate=anchor_ana.sample_rate,
-            velocity=anchor_lay.velocity,
-            normalize_peak=False,
+    # Build cached 16 kHz FastDX7Engine + FullLossTarget per layer (124 us/eval in C99 -> exact 0-8 kHz fidelity!)
+    full_layers: list[tuple[FullLossTarget, FastDX7Engine, float]] = []
+    for lay, ana, midi_v, raw_rms in analyzed:
+        flt = build_full_loss_target(ana)
+        f0_full = midi_to_hz(midi_v) if lay.midi_note is not None else ana.f0_hz
+        eng = FastDX7Engine(
+            f0_hz=f0_full,
+            duration_s=ana.duration_s,
+            note_off_s=ana.note_off_s,
+            sample_rate=ana.sample_rate,
+            velocity=lay.velocity,
+            max_branch_cache=6,
         )
-        return float(np.sqrt(np.mean(ya * ya) + 1e-12))
+        tgt_db = 20.0 * math.log10((raw_rms + 1e-8) / (anchor_raw_rms + 1e-8))
+        full_layers.append((flt, eng, tgt_db))
 
-    def _eval_layers(p: DX7Patch, indices: list[int]) -> tuple[float, list[dict[str, float]]]:
+    def _anchor_rms(p: DX7Patch) -> float:
+        ya = full_layers[anchor_idx][1].render(p, normalize_peak=False, copy_out=False)
+        return math.sqrt(float(np.dot(ya, ya)) / float(ya.size) + 1e-12)
+
+    def _eval_layers_fast(p: DX7Patch, indices: list[int], cached_anchor_rms: float | None = None) -> float:
         nonlocal n_evals
-        ref_rms_syn = _anchor_rms(p)
+        ref_rms_syn = _anchor_rms(p) if cached_anchor_rms is None else cached_anchor_rms
         total = 0.0
-        rows: list[dict[str, float]] = []
         for idx in indices:
-            lay, ana, midi_v, raw_rms = analyzed[idx]
+            flt, eng, target_db = full_layers[idx]
             n_evals += 1
-            f0 = midi_to_hz(midi_v) if lay.midi_note is not None else ana.f0_hz
-            y = render_patch(
-                p,
-                f0_hz=f0,
-                duration_s=ana.duration_s,
-                note_off_s=ana.note_off_s,
-                sample_rate=ana.sample_rate,
-                velocity=lay.velocity,
-                normalize_peak=False,
-            )
-            syn_rms = float(np.sqrt(np.mean(y * y) + 1e-12))
-            target_db = 20.0 * math.log10((raw_rms + 1e-8) / (anchor_raw_rms + 1e-8))
+            y = eng.render(p, normalize_peak=False, copy_out=False)
+            syn_rms = math.sqrt(float(np.dot(y, y)) / float(y.size) + 1e-12)
             syn_db = 20.0 * math.log10((syn_rms + 1e-8) / (ref_rms_syn + 1e-8))
             lvl_err_db = abs(syn_db - target_db)
-            m = compute_audio_metrics(ana, y)
-            m["level_err_db"] = lvl_err_db
-            m["velocity"] = float(lay.velocity)
-            m["midi_note"] = float(midi_v)
-            rows.append(m)
-            total += m["loss"] + 0.08 * lvl_err_db
-        return total / max(1, len(indices)), rows
+            total += compute_full_loss_fast(flt, y) + 0.08 * lvl_err_db
+        return total / max(1, len(indices))
 
     active_ops = [i for i in range(6) if patch.operators[i].output_level > 0]
     vel_indices = [i for i in range(len(analyzed)) if abs(analyzed[i][0].velocity - anchor_lay.velocity) > 0.08]
     pitch_indices = [i for i in range(len(analyzed)) if abs(analyzed[i][2] - anchor_midi) >= 3.0]
+    anchor_vel_fixed = anchor_lay.velocity >= 1.0 - 1e-6
 
     # 1. Fit per-operator key_vel_sens (0..7) directly against multi-velocity recordings
     if vel_indices:
-        eval_set = [anchor_idx] + vel_indices
-        best_v_loss, _ = _eval_layers(patch, eval_set)
-        # Optimize modulators first (timbre bloom), then carriers (loudness curve)
+        a_rms = _anchor_rms(patch) if anchor_vel_fixed else None
+        v_eval_set = vel_indices if anchor_vel_fixed else ([anchor_idx] + vel_indices)
+        best_v_loss = _eval_layers_fast(patch, v_eval_set, a_rms)
         ordered_ops = [i for i in active_ops if (i + 1) not in carriers] + [i for i in active_ops if (i + 1) in carriers]
         for _ in range(2):
             improved = False
@@ -1405,7 +1633,7 @@ def fit_expressive_patch(
                     if kvs == orig_k:
                         continue
                     patch.operators[op_i].key_vel_sens = kvs
-                    l_val, _ = _eval_layers(patch, eval_set)
+                    l_val = _eval_layers_fast(patch, v_eval_set, a_rms)
                     if l_val < best_v_loss - 1e-4:
                         best_v_loss = l_val
                         best_k = kvs
@@ -1416,43 +1644,56 @@ def fit_expressive_patch(
 
     # 2. Fit Keyboard Level Scaling (left/right depths & curves) + Keyboard Rate Scaling across octaves
     if pitch_indices:
-        eval_set = [anchor_idx] + pitch_indices
         bp = max(0, min(99, int(round(anchor_midi - 21.0))))
         for op_i in active_ops:
             patch.operators[op_i].kbd_break_point = bp
-        has_hi = any(analyzed[i][2] > anchor_midi + 2.5 for i in pitch_indices)
-        has_lo = any(analyzed[i][2] < anchor_midi - 2.5 for i in pitch_indices)
-        best_p_loss, _ = _eval_layers(patch, eval_set)
+        hi_indices = [i for i in pitch_indices if analyzed[i][2] > anchor_midi + 2.5]
+        lo_indices = [i for i in pitch_indices if analyzed[i][2] < anchor_midi - 2.5]
+        bp_exact = abs(anchor_midi - (bp + 21.0)) < 1e-6
+        a_rms_p = _anchor_rms(patch) if bp_exact else None
 
-        for op_i in active_ops:
-            op = patch.operators[op_i]
-            if has_hi:
+        if hi_indices:
+            hi_set = hi_indices if bp_exact else ([anchor_idx] + hi_indices)
+            best_hi = _eval_layers_fast(patch, hi_set, a_rms_p)
+            for op_i in active_ops:
+                op = patch.operators[op_i]
                 best_rc = (op.kbd_right_depth, op.kbd_right_curve)
-                for curve in (0, 1, 3):  # -LIN, -EXP, +LIN
+                for curve in (0, 1, 3):
                     for depth in (0, 14, 28, 44, 62, 82):
+                        if depth == 0 and curve != 0:
+                            continue
                         op.kbd_right_depth, op.kbd_right_curve = depth, curve
-                        l_val, _ = _eval_layers(patch, eval_set)
-                        if l_val < best_p_loss - 1e-4:
-                            best_p_loss = l_val
+                        l_val = _eval_layers_fast(patch, hi_set, a_rms_p)
+                        if l_val < best_hi - 1e-4:
+                            best_hi = l_val
                             best_rc = (depth, curve)
                 op.kbd_right_depth, op.kbd_right_curve = best_rc
-            if has_lo:
+
+        if lo_indices:
+            lo_set = lo_indices if bp_exact else ([anchor_idx] + lo_indices)
+            best_lo = _eval_layers_fast(patch, lo_set, a_rms_p)
+            for op_i in active_ops:
+                op = patch.operators[op_i]
                 best_lc = (op.kbd_left_depth, op.kbd_left_curve)
                 for curve in (0, 1, 3):
-                    for depth in (0, 14, 28, 44, 62):
+                    for depth in (0, 14, 28, 44, 62, 82):
+                        if depth == 0 and curve != 0:
+                            continue
                         op.kbd_left_depth, op.kbd_left_curve = depth, curve
-                        l_val, _ = _eval_layers(patch, eval_set)
-                        if l_val < best_p_loss - 1e-4:
-                            best_p_loss = l_val
+                        l_val = _eval_layers_fast(patch, lo_set, a_rms_p)
+                        if l_val < best_lo - 1e-4:
+                            best_lo = l_val
                             best_lc = (depth, curve)
                 op.kbd_left_depth, op.kbd_left_curve = best_lc
 
         # Optimize shared KRS across active operators with exact anchor rate preservation
+        eval_set = [anchor_idx] + pitch_indices
+        best_p_loss = _eval_layers_fast(patch, eval_set, None)
         orig_rates = [op.eg_rates for op in patch.operators]
         orig_krs = [op.kbd_rate_scaling for op in patch.operators]
         best_krs_state = (orig_rates, orig_krs)
         for krs_cand in (0, 1, 2, 3, 4, 5):
-            cand_p = copy.deepcopy(patch)
+            cand_p = _clone_patch(patch)
             for op_i in active_ops:
                 op = cand_p.operators[op_i]
                 old_boost = keyboard_rate_scaling_offset(orig_krs[op_i], anchor_midi)
@@ -1466,7 +1707,7 @@ def fit_expressive_patch(
                     max(0, min(99, r3 - delta_b)),
                     max(0, min(99, r4 - delta_b)),
                 )
-            l_val, _ = _eval_layers(cand_p, eval_set)
+            l_val = _eval_layers_fast(cand_p, eval_set, None)
             if l_val < best_p_loss - 1e-4:
                 best_p_loss = l_val
                 best_krs_state = ([op.eg_rates for op in cand_p.operators], [op.kbd_rate_scaling for op in cand_p.operators])
@@ -1476,7 +1717,44 @@ def fit_expressive_patch(
 
     patch.name = patch_name
     patch = patch.clamped()
-    _, all_rows = _eval_layers(patch, list(range(len(analyzed))))
+
+    # Final honest 16 kHz metrics across all layers
+    f0_a = midi_to_hz(anchor_midi) if anchor_lay.midi_note is not None else anchor_ana.f0_hz
+    ya_full = render_patch(
+        patch,
+        f0_hz=f0_a,
+        duration_s=anchor_ana.duration_s,
+        note_off_s=anchor_ana.note_off_s,
+        sample_rate=anchor_ana.sample_rate,
+        velocity=anchor_lay.velocity,
+        normalize_peak=False,
+    )
+    ref_rms_full = float(np.sqrt(np.mean(ya_full * ya_full) + 1e-12))
+    all_rows: list[dict[str, float]] = []
+    for idx, (lay, ana, midi_v, raw_rms) in enumerate(analyzed):
+        n_evals += 1
+        f0 = midi_to_hz(midi_v) if lay.midi_note is not None else ana.f0_hz
+        y = (
+            ya_full
+            if idx == anchor_idx
+            else render_patch(
+                patch,
+                f0_hz=f0,
+                duration_s=ana.duration_s,
+                note_off_s=ana.note_off_s,
+                sample_rate=ana.sample_rate,
+                velocity=lay.velocity,
+                normalize_peak=False,
+            )
+        )
+        syn_rms = float(np.sqrt(np.mean(y * y) + 1e-12))
+        target_db = 20.0 * math.log10((raw_rms + 1e-8) / (anchor_raw_rms + 1e-8))
+        syn_db = 20.0 * math.log10((syn_rms + 1e-8) / (ref_rms_full + 1e-8))
+        m = compute_audio_metrics(ana, y)
+        m["level_err_db"] = abs(syn_db - target_db)
+        m["velocity"] = float(lay.velocity)
+        m["midi_note"] = float(midi_v)
+        all_rows.append(m)
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     return ExpressiveFitResult(
         patch=patch,

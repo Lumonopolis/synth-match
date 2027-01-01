@@ -1,5 +1,9 @@
 __pycache__/
 *.py[cod]
+_fastcore_*.so
+_fastcore_*.dylib
+_fastcore_*.dll
+._fastcore_tmp_*
 .pytest_cache/
 .venv/
 node_modules/

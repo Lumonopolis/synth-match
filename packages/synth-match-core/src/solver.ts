@@ -4,8 +4,11 @@ import {
   analyzeTarget,
   AudioMetrics,
   buildFastEvalTarget,
+  buildFullLossTarget,
   computeAudioMetrics,
   computeFastLossDs,
+  computeFullLossFast,
+  FullLossTarget,
   TargetAnalysis,
   yinF0Frame,
 } from "./features.js";
@@ -21,7 +24,8 @@ import {
   operatorFreqRatio,
   Tuple4,
 } from "./patch.js";
-import { hzToMidi, keyboardRateScalingOffset, midiToHz, renderPatch } from "./synth.js";
+import { FastDX7Engine, hzToMidi, keyboardRateScalingOffset, midiToHz, renderPatch } from "./synth.js";
+import { getWasmFastcore, WasmFastRunner, WasmFullRunner } from "./wasm_bridge.js";
 
 export type SolveMode = "fast" | "standard" | "master";
 
@@ -90,7 +94,9 @@ export function fitCarrierEg(target: TargetAnalysis): { rates: Tuple4; levels: T
   const n = env.length;
   const hopS = 128.0 / target.sampleRate;
   let atkIdx = -1;
-  for (let i = 0; i < n; i++) { if (env[i] >= 0.85) { atkIdx = i; break; } }
+  for (let i = 0; i < n; i++) {
+    if (env[i] >= 0.85) { atkIdx = i; break; }
+  }
   if (atkIdx < 0) {
     atkIdx = 0;
     for (let i = 1; i < n; i++) if (env[i] > env[atkIdx]) atkIdx = i;
@@ -103,7 +109,9 @@ export function fitCarrierEg(target: TargetAnalysis): { rates: Tuple4; levels: T
   }
   const l1 = 99;
   let hit50 = -1;
-  for (let i = 0; i < n; i++) { if (env[i] >= 0.5) { hit50 = i; break; } }
+  for (let i = 0; i < n; i++) {
+    if (env[i] >= 0.5) { hit50 = i; break; }
+  }
   const r1 = tAtk > 0.02 && hit50 >= 0
     ? slopeToRate(91.0 / Math.max(0.004, hit50 * hopS), true)
     : slopeToRate(99.0 / tAtk, true);
@@ -175,7 +183,6 @@ export function fitPitchEg(target: TargetAnalysis): { rates: Tuple4; levels: Tup
     return { rates: [99, 99, 99, 99], levels: [50, 50, 50, 50] };
   }
 
-  // 1. Short-window onset pitch tracker (32–48 ms) catches fast transient scoops/drops
   const x = target.audio;
   const wLen = f0 >= 95.0 ? 512 : 768;
   const hop = 192;
@@ -198,7 +205,6 @@ export function fitPitchEg(target: TargetAnalysis): { rates: Tuple4; levels: Tup
     }
   }
 
-  // 2. Fallback to coarse contour for deep low-frequency kick/tom drops
   const contour = target.pitchContourHz;
   if (contour.length < 3) {
     return { rates: [99, 99, 99, 99], levels: [50, 50, 50, 50] };
@@ -539,8 +545,9 @@ function resampleEnv24(env: Float64Array): Float64Array {
 function getBankIndex(): BankIndexEntry[] {
   if (bankIndexCache) return bankIndexCache;
   const idx: BankIndexEntry[] = [];
+  const eng = new FastDX7Engine(261.625565, 0.62, 0.48, 16000, 1.0, 8);
   for (const bp of canonicalArchetypeBank()) {
-    const y = renderPatch(bp, { f0Hz: 261.625565, durationS: 0.62, noteOffS: 0.48, sampleRate: 16000, normalizePeak: true });
+    const y = eng.render(bp, true, true);
     const ana = analyzeTarget(y, 16000);
     let norm = 0;
     for (let i = 0; i < ana.mfccMean.length; i++) norm += ana.mfccMean[i] * ana.mfccMean[i];
@@ -639,29 +646,25 @@ function extractParamVector(patch: DX7Patch): { vals: number[]; specs: ParamSpec
   return { vals, specs };
 }
 
-function applyParamVector(patch: DX7Patch, vals: number[], specs: ParamSpec[]): DX7Patch {
-  const p = clonePatch(patch);
-  const alg = getAlgorithm(p.algorithm);
-  for (let k = 0; k < specs.length; k++) {
-    const iv = clampInt(vals[k], 0, 99);
-    const s = specs[k];
-    if (s.kind === "ol") {
-      p.operators[s.opIdx].outputLevel = iv;
-    } else if (s.kind === "rate") {
-      p.operators[s.opIdx].egRates[s.subIdx] = iv;
-    } else if (s.kind === "level") {
-      p.operators[s.opIdx].egLevels[s.subIdx] = iv;
-    } else if (s.kind === "c_rate") {
-      for (const c of alg.carriers) {
-        if (p.operators[c - 1].outputLevel > 0) p.operators[c - 1].egRates[s.subIdx] = iv;
-      }
-    } else if (s.kind === "c_level") {
-      for (const c of alg.carriers) {
-        if (p.operators[c - 1].outputLevel > 0) p.operators[c - 1].egLevels[s.subIdx] = iv;
-      }
+function setParamInplace(p: DX7Patch, carriers: number[], spec: ParamSpec, val: number): void {
+  const iv = val < 0 ? 0 : val > 99 ? 99 : val;
+  if (spec.kind === "ol") {
+    p.operators[spec.opIdx].outputLevel = iv;
+  } else if (spec.kind === "rate") {
+    p.operators[spec.opIdx].egRates[spec.subIdx] = iv;
+  } else if (spec.kind === "level") {
+    p.operators[spec.opIdx].egLevels[spec.subIdx] = iv;
+  } else if (spec.kind === "c_rate") {
+    for (let k = 0; k < carriers.length; k++) {
+      const ci = carriers[k];
+      if (p.operators[ci].outputLevel > 0) p.operators[ci].egRates[spec.subIdx] = iv;
+    }
+  } else if (spec.kind === "c_level") {
+    for (let k = 0; k < carriers.length; k++) {
+      const ci = carriers[k];
+      if (p.operators[ci].outputLevel > 0) p.operators[ci].egLevels[spec.subIdx] = iv;
     }
   }
-  return p;
 }
 
 export function calibrateExpressivePatch(patch: DX7Patch, target: TargetAnalysis, midiNote: number): DX7Patch {
@@ -720,28 +723,46 @@ export function fitPatch(
 
   const target = analyzeTarget(audio, sampleRate);
   const fast = buildFastEvalTarget(target);
+  const wasm = getWasmFastcore();
+  const wasmMark = wasm ? wasm.mark() : 0;
+
+  try {
+  const wasmFast = wasm ? new WasmFastRunner(wasm, fast, 1.0) : null;
+  const engineFast = wasmFast ? null : new FastDX7Engine(fast.f0Hz, fast.durationS, fast.noteOffS, fast.sampleRate, 1.0, 16);
+  let wasmFull: WasmFullRunner | null = null;
+  let engineFull: FastDX7Engine | null = null;
+  let fullTarget: FullLossTarget | null = null;
+
+  const ensureFull = (): { wasmRunner: WasmFullRunner | null; eng: FastDX7Engine | null; flt: FullLossTarget } => {
+    if (!fullTarget) {
+      fullTarget = buildFullLossTarget(target);
+      if (wasm) {
+        wasmFull = new WasmFullRunner(wasm, fullTarget, target.f0Hz, target.durationS, target.noteOffS, target.sampleRate, 1.0);
+      } else {
+        engineFull = new FastDX7Engine(target.f0Hz, target.durationS, target.noteOffS, target.sampleRate, 1.0, 16);
+      }
+    }
+    return { wasmRunner: wasmFull, eng: engineFull, flt: fullTarget };
+  };
 
   let nEvals = 0;
   const evalFast = (p: DX7Patch): number => {
     nEvals++;
-    const y = renderPatch(p, {
-      f0Hz: fast.f0Hz,
-      durationS: fast.durationS,
-      noteOffS: fast.noteOffS,
-      sampleRate: fast.sampleRate,
-      normalizePeak: false,
-    });
+    if (wasmFast) return wasmFast.evalFast(p);
+    const y = engineFast!.render(p, false, false);
     return computeFastLossDs(fast, y);
+  };
+  const evalFullLoss = (p: DX7Patch): number => {
+    nEvals++;
+    const { wasmRunner, eng, flt } = ensureFull();
+    if (wasmRunner) return wasmRunner.evalFullLoss(p);
+    const y = eng!.render(p, false, false);
+    return computeFullLossFast(flt, y);
   };
   const evalFull = (p: DX7Patch): { metrics: AudioMetrics; audio: Float64Array } => {
     nEvals++;
-    const y = renderPatch(p, {
-      f0Hz: target.f0Hz,
-      durationS: target.durationS,
-      noteOffS: target.noteOffS,
-      sampleRate: target.sampleRate,
-      normalizePeak: true,
-    });
+    const { wasmRunner, eng } = ensureFull();
+    const y = wasmRunner ? wasmRunner.renderCopy(p, true) : eng!.render(p, true, true);
     return { metrics: computeAudioMetrics(target, y), audio: y };
   };
 
@@ -784,20 +805,23 @@ export function fitPatch(
     const alg = getAlgorithm(p.algorithm);
     const carriers = new Set(alg.carriers);
 
-    const origFb = p.feedback;
-    let bestFb = origFb;
-    const fbGrid = deep ? [0, 2, 4, 5, 6, 7] : [0, 3, 5, 6, 7];
-    for (const fb of fbGrid) {
-      if (fb === origFb) continue;
-      p.feedback = fb;
-      const l = evalFast(p);
-      if (l < bestLoss) { bestLoss = l; bestFb = fb; }
+    if (p.operators[alg.feedbackSrc - 1].outputLevel > 0) {
+      const origFb = p.feedback;
+      let bestFb = origFb;
+      const fbGrid = deep ? [0, 2, 4, 5, 6, 7] : [0, 3, 5, 6, 7];
+      for (const fb of fbGrid) {
+        if (fb === origFb) continue;
+        p.feedback = fb;
+        const l = evalFast(p);
+        if (l < bestLoss) { bestLoss = l; bestFb = fb; }
+      }
+      p.feedback = bestFb;
     }
-    p.feedback = bestFb;
 
     const candRatios: [number, number][] = deep
       ? [[1, 0], [2, 0], [3, 0], [4, 0], [5, 0], [6, 0], [7, 0], [9, 0], [14, 0]]
       : [[1, 0], [2, 0], [3, 0], [4, 0], [7, 0], [14, 0]];
+
     const hasSubCarrier = alg.carriers.some((c) => p.operators[c - 1].outputLevel >= 40 && p.operators[c - 1].freqCoarse === 0);
     if (target.subOctaveAmp > 0.12 && !hasSubCarrier) {
       candRatios.unshift([0, 0]);
@@ -857,7 +881,8 @@ export function fitPatch(
     return { loss: bestLoss, patch: p };
   };
 
-  const swept = topSeeds.map((s) => ratioSweep(s.patch, s.loss, isMaster ? 4 : 2, isMaster));
+  // Stage 3A: Clean pre-OL discrete ratio & feedback sweep across top topologies
+  const swept = topSeeds.map((s) => ratioSweep(s.patch, s.loss, isMaster ? 3 : 2, false));
   swept.sort((a, b) => a.loss - b.loss);
 
   const hookeJeeves = (
@@ -870,6 +895,19 @@ export function fitPatch(
     let baseVals = [...vals];
     let baseLoss = initLoss;
     const startEvals = nEvals;
+    const work = clonePatch(seed);
+    const carriers = getAlgorithm(work.algorithm).carriers.map((c) => c - 1);
+    const seen = new Map<string, number>();
+    seen.set(baseVals.join(","), baseLoss);
+
+    const evalVec = (vec: number[]): number => {
+      const key = vec.join(",");
+      const cached = seen.get(key);
+      if (cached !== undefined) return cached;
+      const l = evalFast(work);
+      seen.set(key, l);
+      return l;
+    };
 
     for (const step of steps) {
       if (nEvals - startEvals >= budget) break;
@@ -883,30 +921,40 @@ export function fitPatch(
 
         for (let d = 0; d < trial.length; d++) {
           if (nEvals - startEvals >= budget) break;
+          const spec = specs[d];
           const orig = trial[d];
           let bestD = orig;
           if (orig + step <= 99) {
             trial[d] = orig + step;
-            const cl = evalFast(applyParamVector(seed, trial, specs));
+            setParamInplace(work, carriers, spec, orig + step);
+            const cl = evalVec(trial);
             if (cl < trialLoss - 1e-4) { trialLoss = cl; bestD = orig + step; }
           }
           if (bestD === orig && orig - step >= 0) {
             trial[d] = orig - step;
-            const cl = evalFast(applyParamVector(seed, trial, specs));
+            setParamInplace(work, carriers, spec, orig - step);
+            const cl = evalVec(trial);
             if (cl < trialLoss - 1e-4) { trialLoss = cl; bestD = orig - step; }
           }
           trial[d] = bestD;
+          setParamInplace(work, carriers, spec, bestD);
         }
         if (trialLoss < baseLoss - 1e-4) {
           improved = true;
           const pattern = trial.map((t, i) => clampInt(2 * t - baseVals[i], 0, 99));
           const same = pattern.every((v, i) => v === trial[i]);
           if (!same && nEvals - startEvals < budget) {
-            const patLoss = evalFast(applyParamVector(seed, pattern, specs));
+            for (let d = 0; d < pattern.length; d++) {
+              if (pattern[d] !== trial[d]) setParamInplace(work, carriers, specs[d], pattern[d]);
+            }
+            const patLoss = evalVec(pattern);
             if (patLoss < trialLoss - 1e-4) {
               baseVals = pattern;
               baseLoss = patLoss;
               continue;
+            }
+            for (let d = 0; d < trial.length; d++) {
+              if (trial[d] !== pattern[d]) setParamInplace(work, carriers, specs[d], trial[d]);
             }
           }
           baseVals = trial;
@@ -914,17 +962,18 @@ export function fitPatch(
         }
       }
     }
-    return { loss: baseLoss, patch: applyParamVector(seed, baseVals, specs) };
+    return { loss: baseLoss, patch: work };
   };
 
-  const nRefine = isFast ? 1 : isMaster ? 3 : 2;
-  const refined = swept.slice(0, nRefine).map((s, rank) => {
+  // Stage 3B: Multi-scale Hooke-Jeeves pattern search across top topologies
+  const nRefine = isFast ? 1 : isMaster ? 4 : 2;
+  let refined = swept.slice(0, nRefine).map((s, rank) => {
     const steps = isFast
       ? [16, 8, 4]
       : isMaster
         ? (rank === 0 ? [16, 8, 4, 2, 1] : [16, 8, 4, 2])
         : (rank === 0 ? [16, 8, 4, 2] : [14, 7, 3]);
-    const budget = isFast ? 72 : isMaster ? (rank === 0 ? 220 : rank === 1 ? 150 : 110) : (rank === 0 ? 130 : 72);
+    const budget = isFast ? 72 : isMaster ? (rank === 0 ? 190 : rank === 1 ? 130 : 110) : (rank === 0 ? 130 : 72);
     const r = hookeJeeves(s.patch, s.loss, steps, budget);
     if (algBest[r.patch.algorithm] === undefined || r.loss < algBest[r.patch.algorithm]) {
       algBest[r.patch.algorithm] = r.loss;
@@ -933,106 +982,199 @@ export function fitPatch(
   });
   refined.sort((a, b) => a.loss - b.loss);
 
+  // Stage 3C (Master): Alternating Block Coordinate Descent — deep ratio & micro-fine sweep after OL/EG convergence
+  if (isMaster) {
+    const bcdRefined: { loss: number; patch: DX7Patch }[] = [];
+    for (let rank = 0; rank < refined.length; rank++) {
+      const cur = refined[rank];
+      if (rank < 2) {
+        const sw2 = ratioSweep(cur.patch, cur.loss, 4, true);
+        if (sw2.loss < cur.loss - 1e-4) {
+          const ref2 = hookeJeeves(sw2.patch, sw2.loss, [8, 4, 2, 1], 96);
+          bcdRefined.push(ref2);
+          if (algBest[ref2.patch.algorithm] === undefined || ref2.loss < algBest[ref2.patch.algorithm]) {
+            algBest[ref2.patch.algorithm] = ref2.loss;
+          }
+          continue;
+        }
+      }
+      bcdRefined.push(cur);
+    }
+    refined = bcdRefined.sort((a, b) => a.loss - b.loss);
+  }
+
+  // Stage 4: Full-duration 16 kHz scoring + fine polish on winner (fast loss-only during search, full metrics once at end)
   let bestPatch = clonePatch(refined[0].patch);
-  let bestEval = evalFull(bestPatch);
-  const fullCheckCnt = Math.min(refined.length, isMaster ? 3 : 2);
+  let bestFullLoss = evalFullLoss(bestPatch);
+  const fullCheckCnt = Math.min(refined.length, isMaster ? 4 : 2);
   for (let i = 1; i < fullCheckCnt; i++) {
-    const alt = evalFull(refined[i].patch);
-    if (alt.metrics.loss < bestEval.metrics.loss) {
+    const altLoss = evalFullLoss(refined[i].patch);
+    if (altLoss < bestFullLoss) {
       bestPatch = clonePatch(refined[i].patch);
-      bestEval = alt;
+      bestFullLoss = altLoss;
     }
   }
 
   if (isMaster) {
     const startE = nEvals;
-    const maxMasterFull = 56;
+    const maxMasterFull = 96;
     const algM = getAlgorithm(bestPatch.algorithm);
     const carriersM = new Set(algM.carriers);
 
+    // 1. Feedback sweep on 16 kHz
     const origFb = bestPatch.feedback;
+    let bestFb = origFb;
     for (const fb of [0, 2, 4, 5, 6, 7]) {
       if (fb === origFb || nEvals - startE >= maxMasterFull) continue;
-      const cand = clonePatch(bestPatch);
-      cand.feedback = fb;
-      const ev = evalFull(cand);
-      if (ev.metrics.loss < bestEval.metrics.loss - 1e-4) { bestPatch = cand; bestEval = ev; }
+      bestPatch.feedback = fb;
+      const lv = evalFullLoss(bestPatch);
+      if (lv < bestFullLoss - 1e-4) { bestFullLoss = lv; bestFb = fb; }
     }
+    bestPatch.feedback = bestFb;
 
+    // 2. Multi-carrier detune polish
     for (const cIdx of algM.carriers.slice(1)) {
       const ci = cIdx - 1;
       if (bestPatch.operators[ci].outputLevel < 45 || nEvals - startE >= maxMasterFull) continue;
       const origDet = bestPatch.operators[ci].detune;
+      let bestDet = origDet;
       for (const det of [3, 5, 7, 9, 11]) {
         if (det === origDet || nEvals - startE >= maxMasterFull) continue;
-        const cand = clonePatch(bestPatch);
-        cand.operators[ci].detune = det;
-        const ev = evalFull(cand);
-        if (ev.metrics.loss < bestEval.metrics.loss - 1e-4) { bestPatch = cand; bestEval = ev; }
+        bestPatch.operators[ci].detune = det;
+        const lv = evalFullLoss(bestPatch);
+        if (lv < bestFullLoss - 1e-4) { bestFullLoss = lv; bestDet = det; }
       }
+      bestPatch.operators[ci].detune = bestDet;
     }
 
+    // 3. Direct 16 kHz OL polish
     const activeOps = [0, 1, 2, 3, 4, 5].filter((i) => carriersM.has(i + 1) || bestPatch.operators[i].outputLevel > 0);
+    const movedOps = new Set<number>();
     for (const step of [4, 2, 1]) {
       for (const opI of activeOps) {
         if (nEvals - startE >= maxMasterFull) break;
+        if (step === 1 && !movedOps.has(opI)) continue;
         const origOl = bestPatch.operators[opI].outputLevel;
+        let bestOl = origOl;
         for (const delta of [step, -step]) {
           const nv = origOl + delta;
           if (nv < 0 || nv > 99 || nEvals - startE >= maxMasterFull) continue;
-          const cand = clonePatch(bestPatch);
-          cand.operators[opI].outputLevel = nv;
-          const ev = evalFull(cand);
-          if (ev.metrics.loss < bestEval.metrics.loss - 2e-4) {
-            bestPatch = cand;
-            bestEval = ev;
+          bestPatch.operators[opI].outputLevel = nv;
+          const lv = evalFullLoss(bestPatch);
+          if (lv < bestFullLoss - 2e-4) {
+            bestFullLoss = lv;
+            bestOl = nv;
+            movedOps.add(opI);
             break;
           }
+        }
+        bestPatch.operators[opI].outputLevel = bestOl;
+      }
+    }
+
+    // 3b. Direct 16 kHz modulator R2/L3 polish on top 2 active modulators
+    const topMods = [0, 1, 2, 3, 4, 5]
+      .filter((i) => !carriersM.has(i + 1) && bestPatch.operators[i].outputLevel >= 35)
+      .sort((a, b) => bestPatch.operators[b].outputLevel - bestPatch.operators[a].outputLevel)
+      .slice(0, 2);
+    for (const opI of topMods) {
+      const op = bestPatch.operators[opI];
+      for (const step of [10, 4]) {
+        if (nEvals - startE >= maxMasterFull) break;
+        const origR2 = op.egRates[1];
+        let bestR2 = origR2;
+        for (const delta of [step, -step]) {
+          const nv = origR2 + delta;
+          if (nv < 0 || nv > 99 || nEvals - startE >= maxMasterFull) continue;
+          op.egRates[1] = nv;
+          const lv = evalFullLoss(bestPatch);
+          if (lv < bestFullLoss - 2e-4) { bestFullLoss = lv; bestR2 = nv; break; }
+        }
+        op.egRates[1] = bestR2;
+
+        const origL3 = op.egLevels[2];
+        let bestL3 = origL3;
+        for (const delta of [step, -step]) {
+          const nv = origL3 + delta;
+          if (nv < 0 || nv > 99 || nEvals - startE >= maxMasterFull) continue;
+          op.egLevels[2] = nv;
+          const lv = evalFullLoss(bestPatch);
+          if (lv < bestFullLoss - 2e-4) { bestFullLoss = lv; bestL3 = nv; break; }
+        }
+        op.egLevels[2] = bestL3;
+      }
+    }
+
+    // 3c. Direct 16 kHz shared carrier EG (R1, R2, L2, L3) polish
+    const cOps = algM.carriers.map((c) => c - 1).filter((ci) => bestPatch.operators[ci].outputLevel > 0);
+    if (cOps.length > 0 && nEvals - startE + 8 <= maxMasterFull) {
+      const firstC = bestPatch.operators[cOps[0]];
+      const cSteps: ["r" | "l", number, number][] = [["r", 0, 8], ["r", 1, 8], ["l", 1, 8], ["l", 2, 8]];
+      for (const [kind, subI, step] of cSteps) {
+        if (nEvals - startE >= maxMasterFull) break;
+        const origV = kind === "r" ? firstC.egRates[subI] : firstC.egLevels[subI];
+        let bestV = origV;
+        for (const delta of [step, -step]) {
+          const nv = origV + delta;
+          if (nv < 0 || nv > 99 || nEvals - startE >= maxMasterFull) continue;
+          for (const ci of cOps) {
+            if (kind === "r") bestPatch.operators[ci].egRates[subI] = nv;
+            else bestPatch.operators[ci].egLevels[subI] = nv;
+          }
+          const lv = evalFullLoss(bestPatch);
+          if (lv < bestFullLoss - 2e-4) { bestFullLoss = lv; bestV = nv; break; }
+        }
+        for (const ci of cOps) {
+          if (kind === "r") bestPatch.operators[ci].egRates[subI] = bestV;
+          else bestPatch.operators[ci].egLevels[subI] = bestV;
         }
       }
     }
 
+    // 4. Pitch-EG attack transient polish
     if (target.attackTimeS < 0.09 && nEvals - startE + 4 <= maxMasterFull) {
-      const origPl1 = bestPatch.pitchEgLevels[0];
+      const origPl: Tuple4 = [...bestPatch.pitchEgLevels];
+      const origPr: Tuple4 = [...bestPatch.pitchEgRates];
+      let bestPl: Tuple4 = origPl;
+      let bestPr: Tuple4 = origPr;
+      const origPl1 = origPl[0];
       const pegCands = origPl1 === 50 ? [53, 56, 47] : [50, Math.max(0, origPl1 - 3), Math.min(99, origPl1 + 3)];
       for (const pl1 of pegCands) {
         if (pl1 === origPl1 || nEvals - startE >= maxMasterFull) continue;
-        const cand = clonePatch(bestPatch);
-        cand.pitchEgLevels = [pl1, 50, 50, 50];
-        cand.pitchEgRates = [99, pl1 !== 50 ? 88 : 99, 72, 80];
-        const ev = evalFull(cand);
-        if (ev.metrics.loss < bestEval.metrics.loss - 0.004) { bestPatch = cand; bestEval = ev; }
+        const candPl: Tuple4 = [pl1, 50, 50, 50];
+        const candPr: Tuple4 = [99, pl1 !== 50 ? 88 : 99, 72, 80];
+        bestPatch.pitchEgLevels = candPl;
+        bestPatch.pitchEgRates = candPr;
+        const lv = evalFullLoss(bestPatch);
+        if (lv < bestFullLoss - 0.004) { bestFullLoss = lv; bestPl = candPl; bestPr = candPr; }
       }
+      bestPatch.pitchEgLevels = bestPl;
+      bestPatch.pitchEgRates = bestPr;
     }
   } else {
-    // Fine feedback check on full-duration dual-res objective
     const origFb = bestPatch.feedback;
+    let bestFb = origFb;
     for (const fb of [Math.max(0, origFb - 1), Math.min(7, origFb + 1)]) {
       if (fb === origFb) continue;
-      const cand = clonePatch(bestPatch);
-      cand.feedback = fb;
-      const ev = evalFull(cand);
-      if (ev.metrics.loss < bestEval.metrics.loss - 1e-4) {
-        bestPatch = cand;
-        bestEval = ev;
-      }
+      bestPatch.feedback = fb;
+      const lv = evalFullLoss(bestPatch);
+      if (lv < bestFullLoss - 1e-4) { bestFullLoss = lv; bestFb = fb; }
     }
+    bestPatch.feedback = bestFb;
 
     const alg = getAlgorithm(bestPatch.algorithm);
     if (alg.carriers.length >= 2) {
       const secC = alg.carriers[1] - 1;
       if (bestPatch.operators[secC].outputLevel >= 50) {
         const origDet = bestPatch.operators[secC].detune;
+        let bestDet = origDet;
         for (const det of [4, 7, 10]) {
           if (det === origDet) continue;
-          const cand = clonePatch(bestPatch);
-          cand.operators[secC].detune = det;
-          const ev = evalFull(cand);
-          if (ev.metrics.loss < bestEval.metrics.loss - 1e-4) {
-            bestPatch = cand;
-            bestEval = ev;
-          }
+          bestPatch.operators[secC].detune = det;
+          const lv = evalFullLoss(bestPatch);
+          if (lv < bestFullLoss - 1e-4) { bestFullLoss = lv; bestDet = det; }
         }
+        bestPatch.operators[secC].detune = bestDet;
       }
     }
   }
@@ -1043,11 +1185,11 @@ export function fitPatch(
 
   if (expressive) {
     bestPatch = calibrateExpressivePatch(bestPatch, target, midiFloat);
-    bestEval = evalFull(bestPatch);
   }
 
   bestPatch.name = patchName;
   bestPatch = clampPatch(bestPatch);
+  const bestEval = evalFull(bestPatch);
 
   return {
     patch: bestPatch,
@@ -1064,6 +1206,9 @@ export function fitPatch(
     algorithmScores: algBest,
     mode: effMode,
   };
+  } finally {
+    if (wasm) wasm.restore(wasmMark);
+  }
 }
 
 export function fitExpressivePatch(
@@ -1109,49 +1254,61 @@ export function fitExpressivePatch(
     return Math.sqrt(e / Math.max(1, y.length));
   };
 
-  const evalLayers = (p: DX7Patch, indices: number[]): { loss: number; rows: ExpressiveLayerMetrics[] } => {
-    const anchorF0 = anchor.lay.midiNote !== undefined ? midiToHz(anchor.midiVal) : anchor.ana.f0Hz;
-    const ya = renderPatch(p, {
-      f0Hz: anchorF0,
-      durationS: anchor.ana.durationS,
-      noteOffS: anchor.ana.noteOffS,
-      sampleRate: anchor.ana.sampleRate,
-      velocity: anchor.vel,
-      normalizePeak: false,
-    });
-    const refRmsSyn = rmsOf(ya);
+  // Cached 16 kHz WASM-SIMD128 (or pure-TS FastDX7Engine) per layer (exact 0-8 kHz KLS/KVS/KRS!)
+  const wasm = getWasmFastcore();
+  const wasmMark = wasm ? wasm.mark() : 0;
+  try {
+  const fullLayers = analyzed.map((item) => {
+    const flt = buildFullLossTarget(item.ana);
+    const f0 = item.lay.midiNote !== undefined ? midiToHz(item.midiVal) : item.ana.f0Hz;
+    const wasmRunner = wasm
+      ? new WasmFullRunner(wasm, flt, f0, item.ana.durationS, item.ana.noteOffS, item.ana.sampleRate, item.vel)
+      : null;
+    const eng = wasmRunner
+      ? null
+      : new FastDX7Engine(f0, item.ana.durationS, item.ana.noteOffS, item.ana.sampleRate, item.vel, 8);
+    const targetDb = 20.0 * Math.log10((item.rawRms + 1e-8) / (anchor.rawRms + 1e-8));
+    return { flt, wasmRunner, eng, targetDb };
+  });
+
+  const anchorRms = (p: DX7Patch): number => {
+    const aLay = fullLayers[anchorIdx];
+    return aLay.wasmRunner ? aLay.wasmRunner.renderRms(p) : rmsOf(aLay.eng!.render(p, false, false));
+  };
+
+  const evalLayersFast = (p: DX7Patch, indices: number[], cachedAnchorRms: number | null = null): number => {
+    const refRmsSyn = cachedAnchorRms === null ? anchorRms(p) : cachedAnchorRms;
     let total = 0;
-    const rows: ExpressiveLayerMetrics[] = [];
     for (const idx of indices) {
-      const item = analyzed[idx];
+      const { flt, wasmRunner, eng, targetDb } = fullLayers[idx];
       nEvals++;
-      const f0 = item.lay.midiNote !== undefined ? midiToHz(item.midiVal) : item.ana.f0Hz;
-      const y = renderPatch(p, {
-        f0Hz: f0,
-        durationS: item.ana.durationS,
-        noteOffS: item.ana.noteOffS,
-        sampleRate: item.ana.sampleRate,
-        velocity: item.vel,
-        normalizePeak: false,
-      });
-      const synRms = rmsOf(y);
-      const targetDb = 20.0 * Math.log10((item.rawRms + 1e-8) / (anchor.rawRms + 1e-8));
+      let loss: number;
+      let synRms: number;
+      if (wasmRunner) {
+        const res = wasmRunner.evalFullLossWithRms(p);
+        loss = res.loss;
+        synRms = res.rms;
+      } else {
+        const y = eng!.render(p, false, false);
+        synRms = rmsOf(y);
+        loss = computeFullLossFast(flt, y);
+      }
       const synDb = 20.0 * Math.log10((synRms + 1e-8) / (refRmsSyn + 1e-8));
-      const levelErrDb = Math.abs(synDb - targetDb);
-      const m = computeAudioMetrics(item.ana, y);
-      rows.push({ ...m, levelErrDb, velocity: item.vel, midiNote: item.midiVal });
-      total += m.loss + 0.08 * levelErrDb;
+      const lvlErrDb = Math.abs(synDb - targetDb);
+      total += loss + 0.08 * lvlErrDb;
     }
-    return { loss: total / Math.max(1, indices.length), rows };
+    return total / Math.max(1, indices.length);
   };
 
   const activeOps = [0, 1, 2, 3, 4, 5].filter((i) => patch.operators[i].outputLevel > 0);
   const velIndices = analyzed.map((_, i) => i).filter((i) => Math.abs(analyzed[i].vel - anchor.vel) > 0.08);
   const pitchIndices = analyzed.map((_, i) => i).filter((i) => Math.abs(analyzed[i].midiVal - anchor.midiVal) >= 3.0);
+  const anchorVelFixed = anchor.vel >= 1.0 - 1e-6;
 
   if (velIndices.length > 0) {
-    const evalSet = [anchorIdx, ...velIndices];
-    let bestVLoss = evalLayers(patch, evalSet).loss;
+    const aRms = anchorVelFixed ? anchorRms(patch) : null;
+    const vEvalSet = anchorVelFixed ? velIndices : [anchorIdx, ...velIndices];
+    let bestVLoss = evalLayersFast(patch, vEvalSet, aRms);
     const orderedOps = [
       ...activeOps.filter((i) => !carriers.has(i + 1)),
       ...activeOps.filter((i) => carriers.has(i + 1)),
@@ -1164,7 +1321,7 @@ export function fitExpressivePatch(
         for (let kvs = 0; kvs <= 7; kvs++) {
           if (kvs === origK) continue;
           patch.operators[opI].keyVelSens = kvs;
-          const lv = evalLayers(patch, evalSet).loss;
+          const lv = evalLayersFast(patch, vEvalSet, aRms);
           if (lv < bestVLoss - 1e-4) { bestVLoss = lv; bestK = kvs; improved = true; }
         }
         patch.operators[opI].keyVelSens = bestK;
@@ -1174,39 +1331,51 @@ export function fitExpressivePatch(
   }
 
   if (pitchIndices.length > 0) {
-    const evalSet = [anchorIdx, ...pitchIndices];
     const bp = clampInt(anchor.midiVal - 21.0, 0, 99);
     for (const opI of activeOps) patch.operators[opI].kbdBreakPoint = bp;
-    const hasHi = pitchIndices.some((i) => analyzed[i].midiVal > anchor.midiVal + 2.5);
-    const hasLo = pitchIndices.some((i) => analyzed[i].midiVal < anchor.midiVal - 2.5);
-    let bestPLoss = evalLayers(patch, evalSet).loss;
+    const hiIndices = pitchIndices.filter((i) => analyzed[i].midiVal > anchor.midiVal + 2.5);
+    const loIndices = pitchIndices.filter((i) => analyzed[i].midiVal < anchor.midiVal - 2.5);
+    const bpExact = Math.abs(anchor.midiVal - (bp + 21.0)) < 1e-6;
+    const aRmsP = bpExact ? anchorRms(patch) : null;
 
-    for (const opI of activeOps) {
-      const op = patch.operators[opI];
-      if (hasHi) {
+    if (hiIndices.length > 0) {
+      const hiSet = bpExact ? hiIndices : [anchorIdx, ...hiIndices];
+      let bestHi = evalLayersFast(patch, hiSet, aRmsP);
+      for (const opI of activeOps) {
+        const op = patch.operators[opI];
         let bestRd = op.kbdRightDepth, bestRc = op.kbdRightCurve;
         for (const curve of [0, 1, 3]) {
           for (const depth of [0, 14, 28, 44, 62, 82]) {
+            if (depth === 0 && curve !== 0) continue;
             op.kbdRightDepth = depth; op.kbdRightCurve = curve;
-            const lv = evalLayers(patch, evalSet).loss;
-            if (lv < bestPLoss - 1e-4) { bestPLoss = lv; bestRd = depth; bestRc = curve; }
+            const lv = evalLayersFast(patch, hiSet, aRmsP);
+            if (lv < bestHi - 1e-4) { bestHi = lv; bestRd = depth; bestRc = curve; }
           }
         }
         op.kbdRightDepth = bestRd; op.kbdRightCurve = bestRc;
       }
-      if (hasLo) {
+    }
+
+    if (loIndices.length > 0) {
+      const loSet = bpExact ? loIndices : [anchorIdx, ...loIndices];
+      let bestLo = evalLayersFast(patch, loSet, aRmsP);
+      for (const opI of activeOps) {
+        const op = patch.operators[opI];
         let bestLd = op.kbdLeftDepth, bestLc = op.kbdLeftCurve;
         for (const curve of [0, 1, 3]) {
-          for (const depth of [0, 14, 28, 44, 62]) {
+          for (const depth of [0, 14, 28, 44, 62, 82]) {
+            if (depth === 0 && curve !== 0) continue;
             op.kbdLeftDepth = depth; op.kbdLeftCurve = curve;
-            const lv = evalLayers(patch, evalSet).loss;
-            if (lv < bestPLoss - 1e-4) { bestPLoss = lv; bestLd = depth; bestLc = curve; }
+            const lv = evalLayersFast(patch, loSet, aRmsP);
+            if (lv < bestLo - 1e-4) { bestLo = lv; bestLd = depth; bestLc = curve; }
           }
         }
         op.kbdLeftDepth = bestLd; op.kbdLeftCurve = bestLc;
       }
     }
 
+    const evalSet = [anchorIdx, ...pitchIndices];
+    let bestPLoss = evalLayersFast(patch, evalSet, null);
     const origRates = patch.operators.map((op) => [...op.egRates] as Tuple4);
     const origKrs = patch.operators.map((op) => op.kbdRateScaling);
     let bestRates = origRates.map((r) => [...r] as Tuple4);
@@ -1225,7 +1394,7 @@ export function fitExpressivePatch(
           clampInt(r4 - deltaB, 0, 99),
         ];
       }
-      const lv = evalLayers(cand, evalSet).loss;
+      const lv = evalLayersFast(cand, evalSet, null);
       if (lv < bestPLoss - 1e-4) {
         bestPLoss = lv;
         bestRates = cand.operators.map((op) => [...op.egRates] as Tuple4);
@@ -1240,7 +1409,28 @@ export function fitExpressivePatch(
 
   patch.name = patchName;
   const finalPatch = clampPatch(patch);
-  const allRows = evalLayers(finalPatch, analyzed.map((_, i) => i)).rows;
+
+  // Final honest 16 kHz metrics across all layers
+  const yaFull = fullLayers[anchorIdx].wasmRunner
+    ? fullLayers[anchorIdx].wasmRunner!.renderCopy(finalPatch, false)
+    : fullLayers[anchorIdx].eng!.render(finalPatch, false, true);
+  const refRmsFull = rmsOf(yaFull);
+  const allRows: ExpressiveLayerMetrics[] = [];
+  for (let idx = 0; idx < analyzed.length; idx++) {
+    const item = analyzed[idx];
+    nEvals++;
+    const y = idx === anchorIdx
+      ? yaFull
+      : fullLayers[idx].wasmRunner
+        ? fullLayers[idx].wasmRunner!.renderCopy(finalPatch, false)
+        : fullLayers[idx].eng!.render(finalPatch, false, true);
+    const synRms = rmsOf(y);
+    const targetDb = 20.0 * Math.log10((item.rawRms + 1e-8) / (anchor.rawRms + 1e-8));
+    const synDb = 20.0 * Math.log10((synRms + 1e-8) / (refRmsFull + 1e-8));
+    const levelErrDb = Math.abs(synDb - targetDb);
+    const m = computeAudioMetrics(item.ana, y);
+    allRows.push({ ...m, levelErrDb, velocity: item.vel, midiNote: item.midiVal });
+  }
   return {
     patch: finalPatch,
     anchorResult,
@@ -1251,4 +1441,7 @@ export function fitExpressivePatch(
     solveTimeMs: performance.now() - t0,
     nEvals,
   };
+  } finally {
+    if (wasm) wasm.restore(wasmMark);
+  }
 }

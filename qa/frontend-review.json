@@ -465,36 +465,43 @@
       "idle": {
         "algorithm": 5,
         "feedback": 7,
-        "score": 93.87577983261679,
-        "f0Hz": 261.7071905957182,
-        "solveMs": 1210.7999999523163
+        "score": 93.87577948311832,
+        "f0Hz": 261.70719059571695,
+        "solveMs": 162.79999995231628
       },
       "vced_bytes": 163,
       "vmem_bytes": 4104,
       "harp_cc0_match": {
         "algorithm": 22,
         "feedback": 6,
-        "score": 71.96459499502504,
+        "score": 71.96459546707705,
         "f0Hz": 437.1868642703931,
-        "solveMs": 1137.2999999523163,
-        "max_sample_error": 2.8528277851158634e-08
+        "solveMs": 52.299999952316284,
+        "max_sample_error": 2.8415669373060837e-08
       },
       "bass_match": {
         "algorithm": 1,
         "feedback": 6,
-        "score": 60.87551429108584,
+        "score": 60.87551438457349,
         "f0Hz": 109.81714210718478,
-        "solveMs": 679.5
+        "solveMs": 33
       },
       "bass_master": {
         "algorithm": 1,
         "feedback": 6,
-        "score": 64.05582501146078,
+        "score": 68.06932631954461,
         "f0Hz": 109.81714210718478,
-        "solveMs": 1830.3999998569489
+        "solveMs": 99
       },
       "screenshots": [
-        "qa/studio-desktop.png"
+        "qa/studio-desktop.png",
+        "qa/studio-desktop-drag.png",
+        "qa/studio-desktop-solving.png",
+        "qa/studio-desktop-bass.png",
+        "qa/studio-desktop-edit.png",
+        "qa/studio-desktop-midi.png",
+        "qa/studio-desktop-sheet.png",
+        "qa/studio-desktop-alg32.png"
       ]
     },
     "mobile": {
@@ -821,36 +828,41 @@
       "idle": {
         "algorithm": 5,
         "feedback": 7,
-        "score": 93.87577983261679,
-        "f0Hz": 261.7071905957182,
-        "solveMs": 1032.2000000476837
+        "score": 93.87577948311832,
+        "f0Hz": 261.70719059571695,
+        "solveMs": 154.10000014305115
       },
       "vced_bytes": 163,
       "vmem_bytes": 4104,
       "harp_cc0_match": {
         "algorithm": 22,
         "feedback": 6,
-        "score": 71.96459499502504,
+        "score": 71.96459546707705,
         "f0Hz": 437.1868642703931,
-        "solveMs": 682.8999998569489,
-        "max_sample_error": 2.8528277851158634e-08
+        "solveMs": 47.200000047683716,
+        "max_sample_error": 2.8415669373060837e-08
       },
       "bass_match": {
         "algorithm": 1,
         "feedback": 6,
-        "score": 60.87551429108584,
+        "score": 60.87551438457349,
         "f0Hz": 109.81714210718478,
-        "solveMs": 492.30000019073486
+        "solveMs": 35.5
       },
       "bass_master": {
         "algorithm": 1,
         "feedback": 6,
-        "score": 64.05582501146078,
+        "score": 68.06932631954461,
         "f0Hz": 109.81714210718478,
-        "solveMs": 1356.1000001430511
+        "solveMs": 112.39999985694885
       },
       "screenshots": [
-        "qa/studio-mobile.png"
+        "qa/studio-mobile.png",
+        "qa/studio-mobile-full.png",
+        "qa/studio-mobile-bass.png",
+        "qa/studio-mobile-edit.png",
+        "qa/studio-mobile-sheet.png",
+        "qa/studio-mobile-alg32.png"
       ]
     }
   },
@@ -1231,23 +1243,5 @@
       "route": "/",
       "input": "touch"
     }
-  ],
-  "visual_review": {
-    "desktop": "Both scope panes show the same frequency range. Raising OP2 adds upper partials in the DX7 pane while the source stays fixed. The previous routing is dim but visible during Master, with two lit dashes above.",
-    "mobile": "All six preset faces and the complete keyboard fit on the first screen. In the edit view, the pinned LCD clears the octave legends and shows OP2 while the level changes. All six ALG 32 operators fit in one row.",
-    "defects_fixed": [
-      "Extended the black key hit area beyond the 34 px face to 40 px.",
-      "Kept operator numbers on the chassis colour above the level fills.",
-      "Anchored the data entry controls while moving between routing diagrams of different heights."
-    ],
-    "additional_checks": [
-      "WebKit at 390×844 with a fixed touch position advanced through all 32 algorithms.",
-      "Compared 48 browser audio buffers across six presets and both solve modes against the previous Studio. Source, patch, phrase and C3 were sample-identical.",
-      "WebKit dismissed the algorithm panel with Escape and an outside press on both viewports."
-    ],
-    "limitations": [
-      "Phone checks use emulation. Physical iPhone, microphone, MIDI hardware and listening on speakers were unavailable. The flow uses a WebAudio recording stream and a simulated MIDI port."
-    ],
-    "algorithm_sheet": "The cream frame tracks the chart width. Eight columns on desktop and four on phone show all 32 diagrams. The active route is green, and the LCD remains bright."
-  }
+  ]
 }

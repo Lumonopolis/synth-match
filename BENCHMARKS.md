@@ -3,10 +3,10 @@
 Reproduce the full 4-regime CPU benchmark (84 single-note targets + 32 held-out expressive multi-velocity/multi-octave notes):
 
 ```bash
-PYTHONPATH=python:. python3 bench/run_benchmark.py
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 PYTHONPATH=python:. python3 bench/run_benchmark.py
 ```
 
-All measurements ran strictly CPU-only (macOS arm64, Python 3.14 / NumPy 2.4 / SciPy 1.17, zero GPU/MPS; raw results in [`bench/results/benchmark_v2.json`](bench/results/benchmark_v2.json)). Wall-clock medians (`492–736 ms` `standard`, `1385–2032 ms` `master`, `3448 ms` 5-layer expressive) reflect shared-host CPU load under `nice -n 10`; deterministic evaluation budgets are `~285` evals (`standard`) and `~740` evals (`master`).
+All measurements ran strictly CPU-only on a single thread (`OMP_NUM_THREADS=1`, macOS arm64, Python 3.14 / NumPy 2.4 / SciPy 1.17 + portable zero-dependency C99 SIMD fastcore with automatic pure-NumPy fallback; zero GPU/MPS; raw results in [`bench/results/benchmark_v2.json`](bench/results/benchmark_v2.json)). Wall-clock medians under `nice -n 10` are **`26–41 ms`** (`standard`), **`77–116 ms`** (`master`), and **`103 ms`** (5-layer expressive); TypeScript / Browser Studio (`packages/synth-match-core` with embedded 50.9 KiB freestanding WASM-SIMD128 compiled from the same C99 core, plus automatic pure-TS fallback) runs in **`28–48 ms`** (`standard`), **`86–147 ms`** (`master`), and **`131 ms`** (5-layer expressive). Deterministic evaluation budgets are `~280` evals (`standard`) and `~930` evals (`master`).
 
 Diagnostic single-note Target → DX7 A/B audio clip: [`docs/assets/ab-demo.mp3`](docs/assets/ab-demo.mp3). Watch the `41.10 s` Studio video (41.08 s audio, 1,233 frames at 30 fps) in [`docs/assets/synth-match-showcase.mp4`](docs/assets/synth-match-showcase.mp4), with a standalone `30.3 s` audio-only mix in [`docs/assets/showcase-demo.mp3`](docs/assets/showcase-demo.mp3).
 
@@ -20,7 +20,7 @@ Diagnostic single-note Target → DX7 A/B audio clip: [`docs/assets/ab-demo.mp3`
    - `nearest_bank`: Retrieval-only nearest neighbor over the 32-patch canonical bank via MFCC cosine + resampled RMS envelope distance (mirrors preset-embedding retrieval tools such as `DBraun/SynAPSE`).
    - `blackbox_de`: Unguided random-init + `(1+1)` evolutionary hill climber with 240 evaluations over DX7 algorithms, ratios, feedback, output levels, and envelopes (mirrors genetic-algorithm FM fitters such as `fmprog`).
    - `synth_match_no_bank`: Disables the 32-patch bank warm-start entirely, running purely from the 12 physics-guided analytic seeds + ratio/feedback sweep + Hooke–Jeeves optimization.
-   - `synth_match` (`standard`, ~285 evals) vs `synth_match_master` (`master`, ~740 evals): Two-gear solver comparison (instant live preview vs deep 5-topology + `16 kHz` dual-STFT Studio Master polish).
+   - `synth_match` (`standard`, ~280 evals) vs `synth_match_master` (`master`, ~930 evals): Two-gear solver comparison (instant live preview vs deep 5-topology + Alternating Block Coordinate Descent ratio↔OL/EG refinement + `16 kHz` dual-STFT Studio Master polish).
 
 ## Metrics (RMS-Aligned)
 
@@ -37,34 +37,33 @@ Candidate audio is RMS-aligned to target loudness before spectral metric computa
 
 ## Regime 1: Held-Out In-Domain DX7 Recovery (48 patches, 8 families, 29 algorithms)
 
-- **Pitch detection:** Median error **0.83 cents**, p90 **3.98 cents**.
-- **Exceptions (>100 cents):** 3/48 (`6.2%`) — `dx7_bass_02` (contains an `OL=88` `0.5×` sub-octave carrier) and two short percussive Pitch-EG drop patches (`dx7_plk_05`, `dx7_plk_06`).
+- **Pitch detection:** Median error **0.82 cents**, p90 **2.98 cents**, **0/48 (0.0%)** octave slips (including sub-octave carriers and percussive Pitch-EG drop patches).
 
 | Method | MR-STFT ↓ | pMel L1 ↓ | Log-Mel L1 ↓ | MFCC Cos ↑ | Env Corr ↑ | Median ms | Mean Evals |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `sine_env` | 0.1010 | 0.2170 | 1.6510 | 0.9681 | 0.9223 | 5 | 1 |
-| `nearest_bank` | 0.0817 | 0.1669 | 1.0529 | 0.9877 | 0.8414 | 7 | 1 |
-| `blackbox_de` | 0.0677 | 0.1291 | 0.9734 | 0.9897 | 0.8573 | 906 | 240 |
-| `synth_match_no_bank` | 0.0338 | 0.0523 | 0.5000 | 0.9982 | 0.9532 | 511 | 280 |
-| `synth_match` (`standard`) | 0.0322 | 0.0513 | 0.4821 | 0.9983 | 0.9544 | 492 | 287 |
-| **`synth_match_master`** | **0.0288** | **0.0448** | **0.4637** | **0.9984** | **0.9589** | 1385 | 750 |
+| `sine_env` | 0.1000 | 0.2121 | 1.6436 | 0.9682 | 0.9220 | 5 | 1 |
+| `nearest_bank` | 0.0805 | 0.1615 | 1.0411 | 0.9878 | 0.8413 | 6 | 1 |
+| `blackbox_de` | 0.0670 | 0.1274 | 0.9626 | 0.9897 | 0.8584 | 503 | 240 |
+| `synth_match_no_bank` | 0.0341 | 0.0517 | 0.5181 | 0.9970 | 0.9529 | 25 | 278 |
+| `synth_match` (`standard`) | 0.0325 | 0.0504 | 0.5044 | 0.9970 | 0.9537 | 26 | 284 |
+| **`synth_match_master`** | **0.0276** | **0.0429** | **0.4370** | **0.9987** | **0.9577** | **77** | 949 |
 
-**Gain vs strongest baseline (`blackbox_de`):** Standard `-52.4%` MR-STFT / `-60.3%` pMel L1; **Master `-57.5%` MR-STFT / `-65.3%` pMel L1 / `-52.4%` Log-Mel L1** (`-64.8%` / `-73.1%` vs `nearest_bank`).
+**Gain vs strongest baseline (`blackbox_de`):** Standard `-51.5%` MR-STFT / `-60.5%` pMel L1; **Master `-58.8%` MR-STFT / `-66.3%` pMel L1 / `-54.6%` Log-Mel L1** (`-65.7%` / `-73.4%` vs `nearest_bank`).
 
 ### Per-Family Breakdown (Regime 1: MR-STFT / pMel L1)
 
 | Family (n=6 each) | `nearest_bank` | `blackbox_de` | `synth_match` | **`synth_match_master`** | Master MFCC / Env |
 |---|---:|---:|---:|---:|---:|
-| `bass` | 0.0323 / 0.0845 | 0.0227 / 0.0376 | 0.0148 / 0.0281 | **0.0133 / 0.0274** | 0.9998 / 0.9801 |
-| `bell` | 0.0786 / 0.1635 | 0.0559 / 0.1102 | 0.0412 / 0.0767 | **0.0382 / 0.0687** | 0.9962 / 0.9930 |
-| `brass` | 0.0596 / 0.0943 | 0.0666 / 0.0925 | 0.0354 / 0.0419 | **0.0279 / 0.0313** | 0.9997 / 0.9832 |
-| `epiano` | 0.0240 / 0.0513 | 0.0244 / 0.0558 | 0.0114 / 0.0193 | **0.0106 / 0.0176** | 0.9998 / 0.9914 |
-| `lead` | 0.1201 / 0.1892 | 0.1229 / 0.2097 | 0.0553 / 0.0693 | **0.0500 / 0.0602** | 0.9939 / 0.9888 |
-| `organ` | 0.1758 / 0.4112 | 0.1219 / 0.2542 | 0.0254 / 0.0367 | **0.0221 / 0.0306** | 0.9988 / 0.7774 |
-| `pad` | 0.1332 / 0.2479 | 0.0893 / 0.1634 | 0.0549 / 0.0849 | **0.0513 / 0.0793** | 0.9994 / 0.9644 |
-| `pluck` | 0.0298 / 0.0930 | 0.0378 / 0.1091 | 0.0195 / 0.0533 | **0.0167 / 0.0436** | 0.9994 / 0.9926 |
+| `bass` | 0.0281 / 0.0641 | 0.0217 / 0.0384 | 0.0145 / 0.0277 | **0.0124 / 0.0231** | 0.9998 / 0.9827 |
+| `bell` | 0.0786 / 0.1635 | 0.0559 / 0.1102 | 0.0411 / 0.0770 | **0.0367 / 0.0684** | 0.9961 / 0.9938 |
+| `brass` | 0.0596 / 0.0943 | 0.0666 / 0.0925 | 0.0354 / 0.0419 | **0.0288 / 0.0321** | 0.9997 / 0.9747 |
+| `epiano` | 0.0240 / 0.0513 | 0.0244 / 0.0558 | 0.0114 / 0.0191 | **0.0108 / 0.0181** | 0.9997 / 0.9916 |
+| `lead` | 0.1201 / 0.1892 | 0.1229 / 0.2097 | 0.0576 / 0.0684 | **0.0434 / 0.0591** | 0.9960 / 0.9846 |
+| `organ` | 0.1758 / 0.4112 | 0.1219 / 0.2542 | 0.0253 / 0.0365 | **0.0221 / 0.0312** | 0.9993 / 0.7739 |
+| `pad` | 0.1332 / 0.2479 | 0.0893 / 0.1634 | 0.0549 / 0.0847 | **0.0514 / 0.0793** | 0.9989 / 0.9647 |
+| `pluck` | 0.0246 / 0.0707 | 0.0332 / 0.0949 | 0.0198 / 0.0478 | **0.0153 / 0.0318** | 0.9998 / 0.9952 |
 
-*(Drawbar organ patches have near-flat step envelopes, making Pearson `Env Corr` sensitive to small release-slope differences despite `0.0221` MR-STFT and `0.9988` MFCC cosine.)*
+*(Drawbar organ patches have near-flat step envelopes, making Pearson `Env Corr` sensitive to small release-slope differences despite `0.0221` MR-STFT and `0.9993` MFCC cosine.)*
 
 ---
 
@@ -76,30 +75,30 @@ Band-limited subtractive saw/square/PWM voices with time-varying resonant SVF lo
 
 | Method | MR-STFT ↓ | pMel L1 ↓ | Log-Mel L1 ↓ | MFCC Cos ↑ | Env Corr ↑ | Median ms | Mean Evals |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `sine_env` | 0.3671 | 0.8406 | 4.2796 | 0.8514 | 0.9622 | 9 | 1 |
-| `nearest_bank` | 0.3340 | 0.6437 | 3.0526 | 0.9173 | 0.8213 | 12 | 1 |
-| `blackbox_de` | 0.2410 | 0.4492 | 1.9270 | 0.9373 | 0.8504 | 977 | 240 |
-| `synth_match_no_bank` | 0.1401 | 0.2118 | 1.2094 | 0.9669 | 0.9693 | 514 | 272 |
-| `synth_match` (`standard`) | 0.1376 | 0.2047 | 1.1820 | 0.9672 | 0.9710 | 546 | 278 |
-| **`synth_match_master`** | **0.1217** | **0.1749** | **0.8895** | **0.9793** | **0.9719** | 1431 | 723 |
+| `sine_env` | 0.3671 | 0.8406 | 4.2796 | 0.8514 | 0.9622 | 5 | 1 |
+| `nearest_bank` | 0.3340 | 0.6437 | 3.0526 | 0.9173 | 0.8213 | 7 | 1 |
+| `blackbox_de` | 0.2409 | 0.4491 | 1.9249 | 0.9373 | 0.8503 | 572 | 240 |
+| `synth_match_no_bank` | 0.1390 | 0.2094 | 1.2044 | 0.9667 | 0.9692 | 28 | 269 |
+| `synth_match` (`standard`) | 0.1365 | 0.2023 | 1.1770 | 0.9670 | 0.9710 | 31 | 275 |
+| **`synth_match_master`** | **0.1150** | **0.1654** | **0.9022** | **0.9769** | **0.9693** | **90** | 905 |
 
-**Gain vs strongest baseline (`blackbox_de`):** Standard `-42.9%` MR-STFT / `-54.4%` pMel L1; **Master `-49.5%` MR-STFT / `-61.1%` pMel L1 / `-53.8%` Log-Mel L1** (`-63.5%` / `-72.8%` vs `nearest_bank`).
+**Gain vs strongest baseline (`blackbox_de`):** Standard `-43.3%` MR-STFT / `-55.0%` pMel L1; **Master `-52.3%` MR-STFT / `-63.2%` pMel L1 / `-53.1%` Log-Mel L1** (`-65.6%` / `-74.3%` vs `nearest_bank`).
 
 ### Per-Family Breakdown (Regime 2: MR-STFT / pMel L1)
 
 | Family | `nearest_bank` | `blackbox_de` | `synth_match` | **`synth_match_master`** | Master MFCC / Env |
 |---|---:|---:|---:|---:|---:|
-| `analog_bass` (2) | 0.2662 / 0.6195 | 0.1832 / 0.3842 | 0.1294 / 0.1878 | **0.1110 / 0.1613** | 0.9613 / 0.9789 |
-| `analog_brass` (1) | 0.5119 / 0.7717 | 0.4009 / 0.5823 | 0.2492 / 0.2772 | **0.2205 / 0.2464** | 0.9883 / 0.9130 |
-| `analog_flute` (1) | 0.1302 / 0.1745 | 0.0660 / 0.0765 | 0.0450 / 0.0446 | **0.0403 / 0.0411** | 0.9806 / 0.9640 |
-| `analog_lead` (2) | 0.4345 / 0.7056 | 0.3066 / 0.4450 | 0.2216 / 0.2868 | **0.1889 / 0.2456** | 0.9623 / 0.9528 |
-| `analog_pad` (1) | 0.4197 / 0.6120 | 0.3531 / 0.5238 | **0.2603 / 0.2992** | 0.2631 / 0.3215 | 0.9853 / 0.8673 |
-| `analog_pluck` (1) | 0.1930 / 0.4132 | 0.1071 / 0.1655 | 0.0646 / 0.1021 | **0.0639 / 0.0942** | 0.9926 / 0.9960 |
-| `modal_perc` (6) | 0.1670 / 0.2698 | 0.0837 / 0.1613 | 0.0347 / 0.0569 | **0.0315 / 0.0474** | 0.9976 / 0.9993 |
-| `organ_wind` (5) | 0.5746 / 1.1004 | 0.5101 / 1.0264 | 0.2626 / 0.4066 | **0.2220 / 0.3235** | 0.9484 / 0.9653 |
-| `plucked_string` (5) | 0.2970 / 0.7412 | 0.1648 / 0.3351 | 0.0921 / 0.1731 | **0.0870 / 0.1558** | 0.9962 / 0.9797 |
+| `analog_bass` (2) | 0.2662 / 0.6195 | 0.1832 / 0.3842 | 0.1294 / 0.1878 | **0.1050 / 0.1542** | 0.9627 / 0.9779 |
+| `analog_brass` (1) | 0.5119 / 0.7717 | 0.4009 / 0.5823 | 0.2492 / 0.2772 | **0.2313 / 0.2532** | 0.9882 / 0.9239 |
+| `analog_flute` (1) | 0.1302 / 0.1745 | 0.0660 / 0.0765 | 0.0450 / 0.0446 | **0.0328 / 0.0389** | 0.9902 / 0.9671 |
+| `analog_lead` (2) | 0.4345 / 0.7056 | 0.3066 / 0.4450 | 0.2216 / 0.2868 | **0.1874 / 0.2517** | 0.9633 / 0.9558 |
+| `analog_pad` (1) | 0.4197 / 0.6120 | 0.3517 / 0.5214 | 0.2601 / 0.2986 | **0.2286 / 0.3024** | 0.9673 / 0.8418 |
+| `analog_pluck` (1) | 0.1930 / 0.4132 | 0.1071 / 0.1655 | 0.0646 / 0.1021 | **0.0655 / 0.0939** | 0.9881 / 0.9941 |
+| `modal_perc` (6) | 0.1670 / 0.2698 | 0.0837 / 0.1613 | 0.0347 / 0.0573 | **0.0324 / 0.0429** | 0.9974 / 0.9993 |
+| `organ_wind` (5) | 0.5746 / 1.1004 | 0.5101 / 1.0264 | 0.2572 / 0.3947 | **0.1986 / 0.2934** | 0.9390 / 0.9582 |
+| `plucked_string` (5) | 0.2970 / 0.7412 | 0.1648 / 0.3351 | 0.0921 / 0.1732 | **0.0856 / 0.1491** | 0.9963 / 0.9766 |
 
-**Key analog subtractive wins (`synth_match_master`):** `oom_sub_moog_bass` (`Alg 5, FB=6`, `0.1311` MR-STFT, `0.966` Env), `oom_sub_acid_sq` (`Alg 5`, `0.0909` MR-STFT, `0.992` Env), `oom_sub_hollow_sq` (`Alg 7, FB=5`, `0.1038` MR-STFT, `0.979` MFCC), `oom_sub_saw_pluck` (`Alg 1, FB=6`, `0.0639` MR-STFT, `0.993` MFCC), `oom_sub_juno_brass` (`Alg 22, FB=7`, `0.2205` MR-STFT, `0.988` MFCC).
+**Key analog subtractive wins (`synth_match_master`):** `oom_sub_moog_bass` (`Alg 5, FB=6`, `0.1289` MR-STFT, `0.968` Env), `oom_sub_acid_sq` (`Alg 5, FB=7`, `0.0812` MR-STFT, `0.988` Env), `oom_sub_hollow_sq` (`Alg 7, FB=0`, `0.1036` MR-STFT, `0.979` MFCC), `oom_sub_saw_pluck` (`Alg 20, FB=7`, `0.0655` MR-STFT, `0.988` MFCC), `oom_sub_juno_brass` (`Alg 22, FB=7`, `0.2313` MR-STFT, `0.988` MFCC).
 
 ---
 
@@ -107,37 +106,37 @@ Band-limited subtractive saw/square/PWM voices with time-varying resonant SVF lo
 
 Real acoustic & hardware recordings with natural room tails, subtle pitch/transient imperfections, and non-stationary breath/tremulant fluctuations (`sgossner/VCSL`, CC0-1.0).
 
-- **Pitch detection:** Median error **1.67 cents**, p90 **19.62 cents**, **1/12 (8.3%)** slip (`real_tubular_bell_c3` is an inharmonic orchestral chime whose `3:4:5` upper modes around `1069/1400/1768 Hz` pull YIN to `354 Hz` above its `261.63 Hz` C4 virtual strike tone; across all 11 harmonic instruments: `1.60 cents` median, **0/11** slips; across all 84 targets: **4/84 = 4.8%**).
+- **Pitch detection:** Median error **1.67 cents**, p90 **9.66 cents**, **0/12 (0.0%)** octave slips (SWIPE-Terhardt virtual-pitch resolution locks `real_tubular_bell_c3` cleanly onto its `261.63 Hz` C4 strike tone within `2.6 cents`; across all 84 targets: **0/84 = 0.0%** octave slips).
 
 | Method | MR-STFT ↓ | pMel L1 ↓ | Log-Mel L1 ↓ | MFCC Cos ↑ | Env Corr ↑ | Median ms | Mean Evals |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `sine_env` | 0.5033 | 0.9436 | 6.2714 | 0.8767 | 0.8799 | 15 | 1 |
-| `nearest_bank` | 0.4386 | 0.7232 | 3.9746 | 0.9316 | 0.4597 | 18 | 1 |
-| `blackbox_de` | 0.3591 | 0.5255 | 2.9641 | 0.9501 | 0.7902 | 1252 | 240 |
-| `synth_match_no_bank` | 0.2876 | 0.3888 | 2.1042 | 0.9522 | 0.9059 | 740 | 280 |
-| `synth_match` (`standard`) | 0.2876 | 0.3660 | 2.2142 | 0.9581 | 0.9088 | 736 | 285 |
-| **`synth_match_master`** | **0.2836** | **0.3161** | **1.8037** | **0.9640** | **0.9098** | 2032 | 743 |
+| `sine_env` | 0.5043 | 0.9444 | 6.2883 | 0.8752 | 0.8799 | 6 | 1 |
+| `nearest_bank` | 0.4387 | 0.7140 | 3.9925 | 0.9323 | 0.4598 | 8 | 1 |
+| `blackbox_de` | 0.3620 | 0.5269 | 2.9433 | 0.9497 | 0.7930 | 686 | 240 |
+| `synth_match_no_bank` | 0.2840 | 0.3662 | 1.9208 | 0.9605 | 0.9057 | 39 | 277 |
+| `synth_match` (`standard`) | 0.2840 | 0.3435 | 2.0308 | 0.9664 | 0.9086 | 41 | 282 |
+| **`synth_match_master`** | **0.2768** | **0.3098** | **1.6233** | **0.9631** | **0.9227** | **116** | 935 |
 
-**Gain vs strongest baseline (`blackbox_de`):** Standard `-19.9%` MR-STFT / `-30.3%` pMel L1; **Master `-21.0%` MR-STFT / `-39.8%` pMel L1 / `-39.1%` Log-Mel L1** (`-35.3%` / `-56.3%` vs `nearest_bank`).
+**Gain vs strongest baseline (`blackbox_de`):** Standard `-21.6%` MR-STFT / `-34.8%` pMel L1; **Master `-23.5%` MR-STFT / `-41.2%` pMel L1 / `-44.8%` Log-Mel L1** (`-36.9%` / `-56.6%` vs `nearest_bank`).
 
 ### Per-Recording Results (Regime 3 — `synth_match_master`)
 
 | Recording (CC0-1.0) | Family | Alg / FB | MR-STFT ↓ | pMel L1 ↓ | MFCC Cos ↑ | Env Corr ↑ |
 |---|---|---|---:|---:|---:|---:|
-| `real_concert_harp_a4` | plucked | 22 / 6 | 0.0810 | 0.1328 | 0.9873 | 0.9747 |
-| `real_marimba_c4` | mallet_bell | 1 / 5 | 0.0822 | 0.1135 | 0.9920 | 0.9889 |
-| `real_upright_c3` | piano | 32 / 2 | 0.1003 | 0.2262 | 0.9765 | 0.9886 |
-| `real_steinway_c3` | piano | 1 / 7 | 0.1474 | 0.2276 | 0.9754 | 0.9865 |
-| `real_strumstick_a3` | plucked | 7 / 7 | 0.2046 | 0.3442 | 0.9505 | 0.9887 |
+| `real_concert_harp_a4` | plucked | 22 / 6 | 0.0813 | 0.1333 | 0.9879 | 0.9727 |
+| `real_marimba_c4` | mallet_bell | 1 / 7 | 0.0817 | 0.1004 | 0.9925 | 0.9852 |
+| `real_upright_c3` | piano | 32 / 2 | 0.1004 | 0.2257 | 0.9764 | 0.9933 |
+| `real_steinway_c3` | piano | 5 / 5 | 0.1417 | 0.2153 | 0.9774 | 0.9964 |
 | `real_harpsichord_c3` | plucked | 22 / 7 | 0.2056 | 0.2618 | 0.9884 | 0.9869 |
-| `real_tx81z_ep_c3` | fm_hardware | 7 / 6 | 0.2459 | 0.1947 | 0.9302 | 0.9810 |
-| `real_tx81z_clavi_c3` | fm_hardware | 5 / 7 | 0.3363 | 0.5306 | 0.9196 | 0.9978 |
-| `real_pipe_organ_a3` | organ | 14 / 7 | 0.3766 | 0.3560 | 0.9738 | 0.5373 |
-| `real_tubular_bell_c3` | mallet_bell | 5 / 7 | 0.4715 | 0.6184 | 0.9710 | 0.9904 |
-| `real_recorder_c4` | woodwind | 22 / 7 | 0.4902 | 0.3292 | 0.9635 | 0.6130 |
-| `real_tenor_sax_c3` | brass_reed | 14 / 7 | 0.6613 | 0.4585 | 0.9405 | 0.8834 |
+| `real_strumstick_a3` | plucked | 7 / 5 | 0.2101 | 0.3039 | 0.9556 | 0.9794 |
+| `real_tx81z_ep_c3` | fm_hardware | 7 / 5 | 0.2206 | 0.1613 | 0.9678 | 0.9930 |
+| `real_tx81z_clavi_c3` | fm_hardware | 5 / 7 | 0.3304 | 0.5385 | 0.9219 | 0.9982 |
+| `real_pipe_organ_a3` | organ | 22 / 6 | 0.3765 | 0.3571 | 0.9692 | 0.5404 |
+| `real_tubular_bell_c3` | mallet_bell | 22 / 7 | 0.4760 | 0.7378 | 0.9244 | 0.9778 |
+| `real_recorder_c4` | woodwind | 22 / 7 | 0.4857 | 0.3308 | 0.9708 | 0.7085 |
+| `real_tenor_sax_c3` | brass_reed | 5 / 7 | 0.6115 | 0.3515 | 0.9253 | 0.9411 |
 
-*(Pipe organ and alto recorder exhibit natural wind/tremulant amplitude modulation during sustained holds that a 4-stage DX7 EG smooths over, lowering `Env Corr` while `MFCC Cos` stays `0.964–0.974`; tubular bell has dense non-integer strike chimes above the 6-operator limit. On `real_tenor_sax_c3` and `real_recorder_c4`, `master` trades slight MR-STFT variance for lower composite loss / pMel L1.)*
+*(Pipe organ and alto recorder exhibit natural wind/tremulant amplitude modulation during sustained holds that a 4-stage DX7 EG smooths over, lowering `Env Corr` while `MFCC Cos` stays `0.969–0.971`; tubular bell has dense non-integer strike chimes above the 6-operator limit.)*
 
 ---
 
@@ -147,15 +146,15 @@ Evaluates generalization to **strictly unseen `(midi, velocity)` combinations** 
 
 | Method | Held-Out MR-STFT ↓ | Held-Out pMel L1 ↓ | Dyn Range MAE ↓ | Median ms |
 |---|---:|---:|---:|---:|
-| `static_single` (no KVS/KLS/KRS) | 0.0321 | 0.0595 | 3.83 dB | 421 |
-| `calibrated_single` (1-note auto-calibration) | 0.0242 (`-24.6%`) | 0.0440 (`-26.2%`) | 0.67 dB (`5.7×`) | 443 |
-| **`expressive_multilayer`** (`fit_expressive_patch`, 5 layers) | **0.0211 (`-34.3%`)** | **0.0354 (`-40.5%`)** | **0.30 dB (`12.9×`)** | 3448 |
+| `static_single` (no KVS/KLS/KRS) | 0.0321 | 0.0593 | 3.83 dB | 25 |
+| `calibrated_single` (1-note auto-calibration) | 0.0242 (`-24.7%`) | 0.0437 (`-26.3%`) | 0.67 dB (`5.7×`) | 25 |
+| **`expressive_multilayer`** (`fit_expressive_patch`, 5 layers) | **0.0213 (`-33.8%`)** | **0.0358 (`-39.6%`)** | **0.30 dB (`12.8×`)** | **103** |
 
 ## Cross-Language Parity & Browser Studio Runtime
 
-- **SysEx binary parity:** Bit-identical 163-byte VCED and 4,104-byte VMEM cartridge dumps between Python (`synth_match`) and TypeScript (`synth-match-core`), verified with Yamaha 2's-complement 7-bit checksums.
-- **Waveform & solver parity across all 32 algorithms & expressive controls:** Max sample-level absolute difference `<1e-6` between Python and TypeScript across all 32 official DX7 topologies (including envelope-scaled self-feedback, multi-operator loops on Algorithms 4 and 6, active Pitch EGs, KLS across all 4 `-LIN/-EXP/+EXP/+LIN` curves, KRS `0..7`, and `0.30–1.00` velocity scaling).
-- **Browser Studio** ([Playwright evidence](qa/frontend-review.json)). Chromium exercises the production build at 1280×900 and 390×844 (3×), including all 32 routing diagrams, touch and keyboard chords, a simulated WebMIDI port, and byte-exact VCED and VMEM round trips. The report records per-viewport solve times, target sizes and overflow. Warm solves on this host took 492–1137 ms for harp and bass in standard mode and 1.36–1.83 s for bass in Master mode. The phone viewport runs on the same desktop CPU.
+- **SysEx binary parity:** Bit-identical 163-byte VCED and 4,104-byte VMEM cartridge dumps between Python (`synth_match`) and TypeScript (`synth-match-core`), verified with Yamaha 2's-complement 7-bit checksums, including end-to-end `fit_patch` ↔ `fitPatch` `.syx` identity in both `standard` and `master` modes.
+- **Waveform & solver parity across all 32 algorithms & expressive controls:** Max sample-level absolute difference `<1e-6` (`2.84e-8` on CC0 concert harp in Chromium) between Python and TypeScript across all 32 official DX7 topologies (including envelope-scaled self-feedback, multi-operator loops on Algorithms 4 and 6, active Pitch EGs, KLS across all 4 `-LIN/-EXP/+EXP/+LIN` curves, KRS `0..7`, and `0.30–1.00` velocity scaling).
+- **Browser Studio** ([Playwright evidence](qa/frontend-review.json)). Chromium exercises the production build at 1280×900 and 390×844 (3×), including all 32 routing diagrams, touch and keyboard chords, a simulated WebMIDI port, and byte-exact VCED and VMEM round trips. The report records per-viewport solve times, target sizes and overflow. Warm solves inside the WASM-SIMD128 Web Worker on this host took **`33–52 ms`** for harp and bass in `standard` mode and **`99–112 ms`** for bass in `Master` mode (`0` console/page/HTTP errors). The phone viewport runs on the same desktop CPU.
 
 Build the core and Studio before running the browser checks. Install the Python dependencies, Playwright with Chromium, and FFmpeg for the video. The timed review sheets also use Pillow 10.1 or later.
 
